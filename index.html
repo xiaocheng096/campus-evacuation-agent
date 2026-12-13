@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校园应急疏散路径规划智能体 · 韶关学院校本部</title>
+<script>
+/* 本页只提供浅色主题样式，因此显式声明 color-scheme: light。
+   原版默认把 color-scheme 置为 dark 却没有暗色样式，浏览器会把未勾选的
+   复选框、数字输入框、滚动条按深色渲染，出现“黑块”与浅色界面冲突的问题。 */
+document.documentElement.style.colorScheme = 'light';
+</script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f6fa; --bg2:#eef2f7; --panel:#ffffff; --panel2:#f7f9fc;
+  --line:#d6e0ec; --line2:#c2d2e4; --text:#1b2a3d; --muted:#5a6f88; --dim:#8599b1;
+  --blue:#0067c0; --blue2:#2b88d8; --cyan:#0e8fa3; --gold:#e8a33d; --green:#178a55; --rose:#e0566e;
+  --violet:#8b5cf6; --radius:22px; --shadow:0 18px 44px rgba(31,64,104,.14);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Microsoft YaHei','PingFang SC','Noto Sans CJK SC','Segoe UI',sans-serif;line-height:1.6;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-3;background:
+ radial-gradient(circle at 12% -8%,rgba(0,103,192,.10),transparent 38%),
+ radial-gradient(circle at 92% 8%,rgba(43,136,216,.10),transparent 34%),
+ radial-gradient(circle at 54% 96%,rgba(14,143,163,.08),transparent 38%),
+ linear-gradient(180deg,#f7f9fc 0%,#f3f6fa 45%,#eef2f7 100%)}
+body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.45;
+ background-image:linear-gradient(rgba(70,120,180,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(70,120,180,.06) 1px,transparent 1px);
+ background-size:48px 48px;mask-image:linear-gradient(to bottom,rgba(0,0,0,.8),transparent 78%)}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.wrap{max-width:1260px;margin:0 auto;padding:0 26px}
+/* ===== 顶部导航 ===== */
+.topbar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.82);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.topbar .wrap{height:76px;display:flex;align-items:center;gap:30px}
+.brand{display:flex;align-items:center;gap:12px;min-width:260px}
+.logo{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#0067c0,#2b88d8);border:1px solid #1b74c9;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 20px rgba(0,103,192,.25)}
+.logo svg{width:23px;height:23px}
+.brand b{display:block;font-size:15px;letter-spacing:.6px;line-height:1.3}
+.brand small{display:block;font-size:9.5px;letter-spacing:2.4px;color:var(--dim);line-height:1.4}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav a{font-size:13px;color:var(--muted);padding:9px 15px;border-radius:12px;transition:all .2s}
+.nav a:hover{color:var(--blue);background:rgba(0,103,192,.08)}
+.engine{display:flex;align-items:center;gap:9px;font-size:10.5px;letter-spacing:1.6px;color:var(--blue);border:1px solid #c9dcef;background:rgba(0,103,192,.06);border-radius:999px;padding:7px 13px;white-space:nowrap}
+.engine i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:pulse 2.2s infinite}
+@keyframes pulse{50%{opacity:.45;box-shadow:0 0 3px var(--green)}}
+/* ===== Hero ===== */
+.hero{padding:64px 0 26px;position:relative}
+.kicker{display:flex;align-items:center;gap:12px;color:var(--blue);font-size:10.5px;letter-spacing:3.4px;font-weight:600;text-transform:uppercase}
+.kicker::before{content:"";width:36px;height:1px;background:linear-gradient(90deg,var(--blue),transparent)}
+h1{font-size:clamp(32px,3.6vw,52px);line-height:1.14;letter-spacing:.8px;margin:18px 0 20px;font-weight:800}
+h1 span{background:linear-gradient(100deg,#0067c0 0%,#2b88d8 42%,#0e8fa3 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--muted);font-size:14.5px;max-width:680px;line-height:1.9;margin:0}
+.hero-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:26px}
+.hero-stats div{background:#ffffff;padding:13px 10px;text-align:center}
+.hero-stats b{display:block;font-family:'Segoe UI',sans-serif;font-size:22px;color:var(--blue);line-height:1.25}
+.hero-stats span{display:block;font-size:10px;color:var(--dim);letter-spacing:.6px}
+/* ===== 布局 ===== */
+section{position:relative}
+.grid{display:grid;grid-template-columns:380px 1fr;gap:26px;align-items:start}
+/* 工作区：左侧图层控制 + 右栏参数与地图 */
+.work{display:grid;grid-template-columns:232px 1fr;gap:22px;align-items:start}
+.side{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);position:sticky;top:96px}
+.side h3{font-size:13px;margin:0 0 4px;letter-spacing:.5px}
+.side .sub{font-size:11.5px;color:var(--muted);margin:0 0 16px;line-height:1.7}
+.view-switch{display:flex;flex-direction:column;gap:10px}
+.view-btn{display:flex;align-items:center;gap:12px;background:#ffffff;border:1px solid var(--line2);color:var(--muted);border-radius:16px;padding:13px 14px;transition:all .2s;text-align:left}
+.view-btn .vb-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(0,103,192,.08);flex:none}
+.view-btn .vb-ic svg{width:20px;height:20px}
+.view-btn .vb-t{font-size:13px;font-weight:600;line-height:1.3}
+.view-btn .vb-d{font-size:10.5px;color:var(--dim);line-height:1.4}
+.view-btn.active{color:var(--blue);border-color:rgba(0,103,192,.5);background:rgba(0,103,192,.08)}
+.view-btn.active .vb-ic{background:rgba(0,103,192,.14)}
+.side-tip{margin-top:16px;font-size:11px;color:var(--dim);line-height:1.7;border-top:1px dashed var(--line);padding-top:14px}
+.card{border:1px solid var(--line);background:var(--panel);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow)}
+.card h2{font-size:18px;margin:0 0 6px;letter-spacing:.5px}
+.card .sub{font-size:12.5px;color:var(--muted);margin:0 0 18px;line-height:1.8}
+.pill{display:inline-flex;align-items:center;gap:8px;font-size:10.5px;letter-spacing:1.7px;color:var(--blue);border:1px solid #c9dcef;background:rgba(0,103,192,.06);border-radius:999px;padding:5px 11px;margin-bottom:14px}
+.pill::before{content:"";width:5px;height:5px;background:var(--blue);border-radius:50%}
+/* 控件 */
+.ctl{margin-bottom:16px}
+.ctl label{display:block;font-size:12px;color:var(--muted);margin-bottom:7px;letter-spacing:.4px}
+.ctl select,.ctl input[type=text]{width:100%;background:#ffffff;border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:11px 13px;font-size:13.5px;outline:none}
+.ctl select:focus,.ctl input:focus{border-color:var(--blue)}
+/* 自动补全搜索框 */
+.combo{position:relative}
+.combo input[type=text]{width:100%;background:#ffffff;border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:11px 36px 11px 13px;font-size:13.5px;outline:none}
+.combo input:focus{border-color:var(--blue)}
+.combo-clear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:none;background:transparent;color:var(--dim);font-size:17px;line-height:1;border-radius:8px}
+.combo-clear:hover{color:var(--text)}
+.combo-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:#ffffff;border:1px solid var(--line2);border-radius:14px;box-shadow:0 18px 40px rgba(31,64,104,.2);overflow:hidden;display:none;max-height:264px;overflow-y:auto}
+.combo.open .combo-list{display:block}
+.combo-item{display:flex;align-items:center;gap:10px;padding:11px 13px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--line)}
+.combo-item:last-child{border-bottom:0}
+.combo-item:hover,.combo-item.active{background:rgba(0,103,192,.08)}
+.combo-item .ci-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.combo-item .ci-name{flex:1;color:var(--text)}
+.combo-item .ci-meta{font-size:11px;color:var(--dim)}
+.combo-empty{padding:13px;color:var(--dim);font-size:12.5px;text-align:center}
+.combo-hl{color:var(--blue);font-weight:600}
+.mode-row{display:flex;gap:8px}
+.mode-row button{flex:1;background:#ffffff;border:1px solid var(--line2);color:var(--muted);border-radius:12px;padding:10px 6px;font-size:12.5px;transition:all .2s}
+.mode-row button.active{color:var(--blue);border-color:rgba(0,103,192,.5);background:rgba(0,103,192,.08)}
+.check{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--muted);padding:7px 0}
+.check input{accent-color:var(--blue);width:15px;height:15px}
+.slider-row{display:flex;align-items:center;gap:12px}
+.slider-row input[type=range]{flex:1;accent-color:var(--blue)}
+.slider-val{font-size:12px;color:var(--blue);min-width:64px;text-align:right}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:12px 18px;font-size:13.5px;border:1px solid transparent;transition:all .2s}
+.btn-gold{background:linear-gradient(135deg,#0067c0,#2b88d8);color:#ffffff;font-weight:700;box-shadow:0 12px 28px -10px rgba(0,103,192,.55)}
+.btn-gold:hover{filter:brightness(1.06)}
+.btn-ghost{background:#ffffff;border:1px solid var(--line2);color:var(--muted)}
+.btn-ghost:hover{color:var(--blue);border-color:var(--blue)}
+.btn-row{display:flex;gap:10px;margin-top:6px}
+.btn-row .btn{flex:1}
+/* 地图 */
+.map-wrap{position:relative;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:radial-gradient(circle at 40% 30%,#eef4fb,#e6eef7);min-height:560px}
+#map-svg{display:block;width:100%;height:auto;cursor:grab}
+#map-svg.dragging{cursor:grabbing}
+.map-hint{position:absolute;top:14px;right:14px;z-index:15;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:12px;padding:9px 13px;font-size:11.5px;color:var(--muted);max-width:230px;line-height:1.7}
+.map-toolbar{position:absolute;top:14px;left:14px;display:flex;gap:7px;z-index:5}
+.map-toolbar button{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.9);border:1px solid var(--line2);color:var(--muted);font-size:16px;line-height:1}
+.map-toolbar button:hover{color:var(--blue)}
+.legend{position:absolute;bottom:14px;left:14px;display:flex;flex-wrap:wrap;gap:14px;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:11.5px;color:var(--muted);z-index:5}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:4px;display:inline-block}
+/* 结果 */
+.result{margin-top:24px}
+.route-card{border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin-bottom:16px;background:#ffffff}
+.route-card.top{border-color:rgba(0,103,192,.45)}
+.route-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.rank{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:800;font-size:14px;background:rgba(0,103,192,.12);color:var(--blue)}
+.route-head h3{font-size:15.5px;margin:0}
+.route-head .meta{font-size:12px;color:var(--muted)}
+.badge{font-size:10.5px;letter-spacing:.8px;border-radius:999px;padding:4px 10px}
+.badge.exit{background:rgba(23,138,85,.1);color:var(--green);border:1px solid rgba(23,138,85,.28)}
+.badge.cap{background:rgba(0,103,192,.1);color:var(--blue);border:1px solid rgba(0,103,192,.28)}
+.route-path{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:14px;font-size:13px}
+.route-path .node{padding:6px 11px;border-radius:10px;background:#f4f8fc;border:1px solid var(--line2)}
+.route-path .node.start{color:var(--blue);border-color:rgba(0,103,192,.4)}
+.route-path .node.dest{color:var(--green);border-color:rgba(23,138,85,.4)}
+.route-path .arrow{color:var(--dim)}
+.route-stat{display:flex;gap:22px;margin-top:14px;flex-wrap:wrap}
+.route-stat div{font-size:12px;color:var(--muted)}
+.route-stat b{display:block;font-size:17px;color:var(--text);font-family:'Segoe UI',sans-serif}
+/* 步骤时间线 */
+.timeline{margin-top:16px}
+.tl-step{display:flex;gap:13px;padding:11px 0;border-top:1px dashed rgba(44,80,121,.5)}
+.tl-step:first-child{border-top:0}
+.tl-idx{width:26px;height:26px;flex:none;border-radius:9px;background:rgba(77,208,225,.14);color:var(--cyan);display:grid;place-items:center;font-size:12px;font-weight:700}
+.tl-body p{margin:0;font-size:13px}
+.tl-body small{color:var(--dim);font-size:11.5px}
+/* 表格 */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:16px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:10px 13px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--blue);font-weight:600;background:#f2f7fc}
+td .tag{font-size:10.5px;border-radius:8px;padding:3px 8px}
+.t-node{color:var(--blue)}
+.t-exit{color:var(--green)}
+.t-fac{color:var(--violet)}
+.t-road{color:var(--muted)}
+/* 算法说明 */
+.algo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.algo{border:1px solid var(--line);border-radius:18px;padding:20px;background:#ffffff}
+.algo h3{font-size:14.5px;margin:0 0 10px;color:var(--blue)}
+.algo p{font-size:12.5px;color:var(--muted);margin:0;line-height:1.85}
+.formula{font-family:'Consolas','Segoe UI Mono',monospace;background:#f2f7fc;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;font-size:12.5px;color:var(--cyan);margin-top:12px;line-height:1.9}
+/* 分区标题 */
+.sec-head{margin:56px 0 24px}
+.sec-head .kicker{margin-bottom:12px}
+.sec-head h2{font-size:clamp(24px,2.6vw,32px);margin:0 0 10px;font-weight:800}
+.sec-head p{color:var(--muted);font-size:13.5px;max-width:720px;margin:0;line-height:1.8}
+footer{margin-top:64px;border-top:1px solid var(--line);padding:28px 0 40px;color:var(--dim);font-size:12px}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.note{font-size:11.5px;color:var(--dim);margin-top:14px;line-height:1.7}
+.empty{text-align:center;color:var(--dim);font-size:13px;padding:40px 10px}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#1b2a3d;border:1px solid var(--line2);color:#ffffff;border-radius:14px;padding:11px 18px;font-size:13px;z-index:200;opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.show{opacity:1}
+@media(max-width:1080px){
+  .grid{grid-template-columns:1fr}
+  .work{grid-template-columns:1fr}
+  .side{position:static}
+  .algo-grid{grid-template-columns:1fr}
+  .nav{display:none}
+  .hero-stats{grid-template-columns:repeat(2,1fr)}
+}
+
+/* ===== 真实路网版：图层控制 ===== */
+.layer-box{display:flex;flex-direction:column;gap:11px;margin:16px 0 20px}
+.layer-box .check{font-size:13px;color:#31425a}
+.layer-stat{display:flex;gap:10px;margin-bottom:16px}
+.layer-stat>div{flex:1;background:#f4f7fb;border:1px solid #e3eaf3;border-radius:10px;padding:10px 8px;text-align:center}
+.layer-stat b{display:block;font-size:18px;color:#0067c0;font-family:Consolas,monospace}
+.layer-stat span{font-size:10.5px;color:#7a8ea6;white-space:nowrap;letter-spacing:0}
+/* ===== 完善版新增：人数输入、评分明细、分流汇总表 ===== */
+.people-row{display:flex;align-items:center;gap:10px}
+.people-row input[type=number]{flex:1;background:#ffffff;border:1px solid var(--line2);color:var(--text);border-radius:12px;padding:11px 13px;font-size:13.5px;outline:none;font-family:Consolas,monospace}
+.people-row input[type=number]:focus{border-color:var(--blue)}
+.people-row .unit{font-size:12px;color:var(--dim);flex:none}
+.badge.score{background:rgba(139,92,246,.1);color:var(--violet);border:1px solid rgba(139,92,246,.28)}
+.badge.warn{background:rgba(224,86,110,.1);color:var(--rose);border:1px solid rgba(224,86,110,.3)}
+.badge.cut{background:#f2f6fb;color:var(--dim);border:1px dashed var(--line2)}
+.score-line{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--dim)}
+.score-line b{color:var(--muted);font-family:Consolas,monospace}
+.alloc{margin-top:12px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.alloc table{border-collapse:collapse;width:100%;font-size:12px}
+.alloc th,.alloc td{padding:8px 11px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.alloc th{background:#f4f8fc;color:var(--blue);font-weight:600;font-size:11px;letter-spacing:.4px}
+.alloc tr:last-child td{border-bottom:0}
+.alloc .bar{height:6px;border-radius:99px;background:#e7eef7;overflow:hidden;min-width:56px}
+.alloc .bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2b88d8,#0e8fa3)}
+.alloc tfoot td{background:#fafcff;font-size:11.5px;color:var(--muted)}
+.more-row{margin-top:2px}
+.more-row button{background:#ffffff;border:1px dashed var(--line2);color:var(--muted);border-radius:12px;padding:9px 14px;font-size:12px;width:100%}
+.more-row button:hover{color:var(--blue);border-color:var(--blue)}
+/* 多起点勾选列表过长时内部滚动，避免把“开始疏散推演”按钮挤出视口 */
+#multi-picks{max-height:270px;overflow-y:auto;padding-right:6px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+#multi-picks .check{padding:4px 0}
+
+#map-svg polyline{transition:none}
+.map-hint{top:auto;bottom:16px;right:16px;max-width:210px}
+</style>
+</head>
+<body>
+
+<!-- ===== 顶部导航 ===== -->
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/>
+          <path d="M7.8 7.5 11 16.2M16.2 7.5 13 16.2M8.2 6h7.6"/>
+        </svg>
+      </div>
+      <div><b>校园应急疏散路径规划</b><small>GRAPH EVACUATION AGENT</small></div>
+    </div>
+    <nav class="nav">
+      <a href="#plan">路径规划</a>
+      <a href="#map">校园地图</a>
+      <a href="#data">图数据</a>
+      <a href="#algo">算法原理</a>
+    </nav>
+    <div class="engine"><i></i>离线单文件 · Dijkstra</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- ===== Hero ===== -->
+  <section class="hero">
+    <div class="kicker">数据结构 · 第六章 图的应用 · 课题一</div>
+    <h1>从任意楼宇出发，<br>为师生规划<span>最优疏散路径</span>。</h1>
+    <p class="lead">以韶关学院校本部（韶乐园）真实楼宇、道路与安全出口为节点，道路长度与步行耗时为边权，构建带权无向图；采用 Dijkstra 单源最短路径算法，计算到各安全出口的最优路线，并按“步行耗时 + 出口通行能力”综合评分排序，推荐前两个疏散方向；同时按各出口通行能力给出人数分流与疏散完成时间。</p>
+    <div class="hero-stats">
+      <div><b id="stat-nodes">–</b><span>节点（楼宇/出口）</span></div>
+      <div><b id="stat-edges">–</b><span>道路（边）</span></div>
+      <div><b id="stat-exits">–</b><span>安全出口</span></div>
+      <div><b id="stat-zones">–</b><span>功能分区</span></div>
+      <div><b>O(n²)</b><span>Dijkstra 复杂度</span></div>
+    </div>
+  </section>
+
+  <!-- ===== 规划面板 + 地图 ===== -->
+  <section id="plan" class="sec-head">
+    <div class="kicker">INTERACTIVE PLANNING</div>
+    <h2>交互式疏散推演</h2>
+    <p>选择起点（可同时选择多个起点进行分流），可叠加拥堵系数动态调整边权，系统实时计算最短疏散路径并在地图上高亮。</p>
+  </section>
+
+  <section class="work">
+    <!-- 左：图层与底图控制 -->
+    <aside class="side">
+      <div class="pill">LAYERS</div>
+      <h3>图层与底图</h3>
+      <p class="sub">路线沿校园真实道路绘制，可按需开关底图与标注。</p>
+      <div class="layer-box">
+        <label class="check"><input type="checkbox" id="ly-road" checked> 真实道路底图</label>
+        <label class="check"><input type="checkbox" id="ly-edge" checked> 图模型道路边</label>
+        <label class="check"><input type="checkbox" id="ly-label"> 全部边权标签</label>
+        <label class="check"><input type="checkbox" id="ly-node" checked> 楼宇与出口标记</label>
+      </div>
+      <div class="layer-stat">
+        <div><b>705</b><span>底图路段</span></div>
+        <div><b>28</b><span>图节点</span></div>
+        <div><b>68</b><span>图边</span></div>
+      </div>
+      <div class="side-tip">路径由三段组成：楼宇门 → 就近道路节点 → 沿真实道路折线通行 → 安全出口。折线拐点取自校园道路中心线；图模型为楼宇级抽象（平均边长约 430 米），因此路线以“楼宇/出口”为决策点，不细化到每个路口。</div>
+    </aside>
+
+    <!-- 右：参数面板 + 地图 + 结果 -->
+    <div>
+      <div class="card">
+        <div class="pill">CONTROL PANEL</div>
+        <h2>疏散参数设置</h2>
+        <p class="sub">起点、疏散模式、拥堵与通道偏好均可在下方调整。</p>
+
+        <div class="ctl">
+          <label>起点（输入关键词筛选楼宇 / 场所）</label>
+          <div class="combo" id="start-combo">
+            <input type="text" id="start-input" autocomplete="off" placeholder="输入名称，如：英东楼 / 修德楼 / 体育馆" />
+            <button type="button" class="combo-clear" id="start-clear" title="清空">×</button>
+            <div class="combo-list" id="start-list"></div>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label>起点待疏散人数（默认取该楼宇容量，可手动修改）</label>
+          <div class="people-row">
+            <input type="number" id="people" min="1" max="5000" step="10" value="400" />
+            <span class="unit">人</span>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label>疏散模式</label>
+          <div class="mode-row" id="mode-row">
+            <button data-mode="single" class="active">单点疏散</button>
+            <button data-mode="multi">多起点分流</button>
+          </div>
+        </div>
+
+        <div class="ctl" id="multi-extra" style="display:none">
+          <label>追加分流起点（可多选）</label>
+          <div id="multi-picks" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <div class="ctl">
+          <label class="check"><input type="checkbox" id="use-congest"> 叠加拥堵系数（人流量越密，等效耗时越长）</label>
+        </div>
+
+        <div class="ctl" id="congest-ctl">
+          <label>拥堵强度：<span class="slider-val" id="congest-val">1.0</span></label>
+          <div class="slider-row">
+            <input type="range" id="congest" min="0.5" max="2.0" step="0.1" value="1.0">
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label class="check"><input type="checkbox" id="pref-emergency" checked> 标注应急优先通道（耗时相差 5% 以内时优先该类路线）</label>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-gold" id="btn-plan">开始疏散推演</button>
+          <button class="btn btn-ghost" id="btn-reset">重置</button>
+          <button class="btn btn-ghost" id="btn-export" title="把本次推演结果导出为 JSON 文件">导出结果</button>
+        </div>
+        <p class="note">说明：拥堵系数按各道路当前人流量动态折算等效边权；出口通行能力（人/分钟）参与排序评分与排队计算；勾选“标注应急优先通道”后，地图以金色虚线标出应急通道，并在耗时相差 5% 以内视为同等、优先选择应急通道占比更高的路线。评分与排队口径见下方“算法原理”。</p>
+      </div>
+
+      <div class="map-wrap" id="map" style="margin-top:20px">
+        <div class="map-toolbar">
+          <button id="zoom-out" title="缩小">−</button>
+          <button id="zoom-in" title="放大">＋</button>
+          <button id="zoom-fit" title="适应">⊡</button>
+        </div>
+        <svg id="map-svg" viewBox="0 0 1000 630" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="map-hint" id="map-hint">真实路网版：灰色为校园道路底图，粉色沿道路折线为本次疏散路径。</div>
+        <div class="legend">
+          <span><i style="background:#3ddc97"></i>安全出口</span>
+          <span><i style="background:#6db6ff"></i>楼宇节点</span>
+          <span><i style="background:#e8a33d"></i>应急优先通道</span>
+          <span><i style="background:#ff7a90"></i>本次疏散路径</span>
+          <span><i style="background:#9fc4e8"></i>边权＝耗时(秒)</span>
+          <span><i style="background:#dfe5ec;border:1px solid #cfd8e3"></i>真实道路</span>
+        </div>
+      </div>
+
+      <div class="result" id="result">
+        <div class="empty">选择起点后点击「开始疏散推演」，这里将展示推荐出口、路径、排队与分流方案。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 图数据 ===== -->
+  <section id="data" class="sec-head">
+    <div class="kicker">GRAPH DATA</div>
+    <h2>图结构建模数据</h2>
+    <p>节点表收录校本部主要楼宇与安全出口，边表收录校园道路与通道；权重取步行耗时（秒）。楼宇“容量”为可疏散人数（按楼宇规模折算），出口“通行能力”为每分钟可通过人数（按门宽与车道数估算，属示例参数，现场以实际管控口径为准）。数据依据韶乐园校本部分区、道路、楼宇命名图整理；其中东门（大学路）与北门（珠玑大道）在路网中相距约 47 米（同一街角），图上标注已做错位避让。</p>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="pill">NODES · 节点表</div>
+      <h2>楼宇 / 安全出口</h2>
+      <p class="sub">类型分为：教学场所、居住场所、运动设施、安全出口；容量为可疏散人数，通行能力为出口每分钟可通过人数。</p>
+      <div class="tbl-wrap">
+        <table id="node-table">
+          <thead><tr><th>ID</th><th>名称</th><th>类型</th><th>功能分区</th><th>容量(人)</th><th>通行能力(人/分)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="pill">EDGES · 边表</div>
+      <h2>道路 / 通道</h2>
+      <p class="sub">带权无向图，边权为步行耗时（秒），括号内为道路长度（米）；“应急”表示应急优先通道。</p>
+      <div class="tbl-wrap">
+        <table id="edge-table">
+          <thead><tr><th>道路</th><th>起点</th><th>终点</th><th>长度(m)</th><th>耗时(s)</th><th>类型</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 算法原理 ===== -->
+  <section id="algo" class="sec-head">
+    <div class="kicker">ALGORITHM</div>
+    <h2>算法原理与实现要点</h2>
+    <p>本系统基于邻接表存储带权无向图，使用 Dijkstra 算法求解单源最短路径；多出口场景下枚举所有出口节点，按距离与容量排序输出。</p>
+  </section>
+
+  <section class="algo-grid">
+    <div class="algo">
+      <h3>① 图的存储结构</h3>
+      <p>采用邻接表：每个节点维护一个邻接链表，链表项包含邻接点、边权（步行耗时）与道路类型。相比邻接矩阵，邻接表在稀疏校园道路图上空间占用更小，遍历邻接点更高效。</p>
+      <div class="formula">adj[u] = [{ v, w, road, emergency }, …]</div>
+    </div>
+    <div class="algo">
+      <h3>② Dijkstra 单源最短路径</h3>
+      <p>从起点出发，维护距离数组 dist 与已确定集合 S；每次选取 dist 最小的未确定节点加入 S，并对其邻接点做松弛：若经当前节点到达邻接点更短，则更新距离与前驱。</p>
+      <div class="formula">若 dist[v] &gt; dist[u] + w(u,v)<br>则 dist[v] ← dist[u] + w(u,v)，pred[v] ← u<br>（应急优先：耗时差 ≤ 5% 时改比应急通道累计长度）</div>
+    </div>
+    <div class="algo">
+      <h3>③ 多出口评分与人数分流</h3>
+      <p>对每个安全出口分别以“其余出口”为禁行中继点再跑一次 Dijkstra（避免路线穿过另一个出口后继续绕行），得到各自的步行耗时与路线；综合“耗时更短”与“通行能力更大”评分并推荐前两个方向。再按人数降序逐批投放到“预计完成时间最早”的出口，得到各出口人数、排队时长、负载率与整体疏散完成时间。</p>
+      <div class="formula">排队(s) = 人数 ÷ 通行能力 × 60<br>score = 0.65·归一化(步行耗时) − 0.35·归一化(通行能力)<br>完成时间 = max(该出口前批完成, 本批到达) + 本批排队</div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>校园应急疏散路径规划智能体 · 数据结构第六章分组任务 · 韶关学院校本部数据建模</div>
+    <div>纯原生 HTML / CSS / JavaScript · 零依赖 · 离线可运行</div>
+  </div>
+</footer>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+ * 图数据：韶关学院校本部（韶乐园）
+ * 节点坐标为韶乐园命名图的归一化视图坐标（1000 × 630），
+ * 几何来源：校园真实道路中心线（705 个可见路段 / 全量 813 路口 920 路段），
+ * 楼宇坐标由地图投影变换 a=0.261,b=-0.000884,c=-1068.28,d=-817.14 换算得到。
+ * =================================================================== */
+const DATA = {"viewBox":[1000,630],"roads":[[76.2,-25.1,189.9,33.6],[192.3,26.3,101.9,-20.1],[158.7,123.6,116.6,113.9],[116.6,113.9,44.9,97.4],[44.9,97.4,39.3,96.1],[39.3,96.1,32.6,94.5],[32.6,94.5,-13.9,83.8],[-2.5,46.6,0,43],[0,43,4,37.5],[4,37.5,8.1,33.3],[8.1,33.3,21,22.9],[21,22.9,29.3,19],[29.3,19,39.7,16],[39.7,16,54.1,13.9],[54.1,13.9,61,13.9],[61,13.9,69.7,15.5],[69.7,15.5,78.3,18.8],[78.3,18.8,86.5,24.7],[86.5,24.7,88.6,26.9],[88.6,26.9,97.4,36.2],[97.4,36.2,111.4,53.7],[111.4,53.7,127.2,64.3],[127.2,64.3,131.1,66.9],[131.1,66.9,151.4,72.4],[151.4,72.4,169.8,77.4],[169.8,77.4,174.4,78.6],[174.4,78.6,178.7,79.9],[-7.5,58.2,38.1,69.1],[38.1,69.1,51.4,72.3],[51.4,72.3,121.9,89.2],[121.9,89.2,164.4,98.3],[88.6,26.9,82.9,51.6],[82.9,51.6,57.1,45.3],[57.1,45.3,45.1,42.3],[45.1,42.3,8.1,33.3],[127.2,64.3,121.9,89.2],[121.9,89.2,116.6,113.9],[158.7,123.6,164.4,98.3],[164.4,98.3,169.8,77.4],[165.1,140.5,39,111.7],[39,111.7,35.6,111],[35.6,111,37.1,104.7],[37.1,104.7,39.3,96.1],[32.6,94.5,38.1,69.1],[38.1,69.1,45.1,42.3],[44.9,97.4,51.4,72.3],[51.4,72.3,57.1,45.3],[192.3,26.3,189.9,33.6],[126.4,297.6,135.1,299.7],[135.1,299.7,152.6,303.9],[152.6,303.9,175.2,309.4],[175.2,309.4,193.8,313.9],[193.8,313.9,197.8,314.9],[197.8,314.9,216.8,319.5],[216.8,319.5,231.2,324.2],[231.2,324.2,260.6,333.8],[260.6,333.8,275.9,338.8],[275.9,338.8,282.3,341],[282.3,341,285.3,342.1],[285.3,342.1,320.6,353.9],[320.6,353.9,330,357],[330,357,345.1,363.5],[345.1,363.5,408.9,386.3],[408.9,386.3,441.4,397.1],[441.4,397.1,447.1,398.6],[447.1,398.6,464.7,402.6],[464.7,402.6,484.1,404.3],[484.1,404.3,500.1,403.9],[500.1,403.9,515.8,401.3],[515.8,401.3,523,398.1],[523,398.1,585.4,376.6],[585.4,376.6,658.4,393.9],[658.4,393.9,729.1,410.1],[729.1,410.1,780.7,422.1],[780.7,422.1,838.6,435.5],[383.1,129.1,374.8,165.7],[420.6,555.2,282.6,553.6],[282.6,553.6,253.7,547],[253.7,547,246.2,546.7],[246.2,546.7,237.9,549.1],[237.9,549.1,225.3,555.2],[225.3,555.2,221.5,555.5],[221.5,555.5,184.4,548.4],[184.4,548.4,183.1,546.4],[183.1,546.4,181.9,542.2],[181.9,542.2,182.4,528.5],[182.4,528.5,182.5,525.9],[182.5,525.9,182.6,524.4],[182.6,524.4,181.6,522.5],[181.6,522.5,179.1,520.4],[179.1,520.4,82.1,496.5],[82.1,496.5,58.3,490.7],[58.3,490.7,34.3,486.6],[34.3,486.6,-49.8,478],[377.7,204.2,373.2,200.2],[373.2,200.2,367.6,197.9],[367.6,197.9,361.4,197.7],[361.4,197.7,355.6,199.5],[355.6,199.5,350.7,203.2],[350.7,203.2,347.4,208.3],[347.4,208.3,346,214.2],[346,214.2,346.7,220.3],[346.7,220.3,349.5,225.7],[349.5,225.7,353.9,229.9],[353.9,229.9,359.5,232.4],[359.5,232.4,363.7,232.9],[363.7,232.9,367.9,232.4],[367.9,232.4,373.3,230.2],[373.3,230.2,377.6,226.4],[377.6,226.4,380.5,221.3],[380.5,221.3,381.6,215.4],[381.6,215.4,380.6,209.5],[380.6,209.5,377.7,204.2],[367.9,232.4,378.8,244],[378.8,244,391,252.3],[391,252.3,400.3,258],[400.3,258,410,264],[410,264,416.8,268.2],[416.8,268.2,429.6,273.4],[429.6,273.4,434.9,275.5],[434.9,275.5,460.7,284.2],[460.7,284.2,482.3,287.6],[482.3,287.6,510.1,289.7],[510.1,289.7,531.2,287.7],[531.2,287.7,543.2,286.6],[543.2,286.6,548,285.4],[548,285.4,609.4,270.6],[380.5,221.3,407.9,226.6],[407.9,226.6,450.6,235],[407.9,226.6,400.3,258],[531.2,287.7,504,263.8],[504,263.8,524.1,172.4],[524.1,172.4,496.4,166.4],[496.4,166.4,467.1,160],[467.1,160,450.6,235],[450.6,235,446.7,252.6],[446.7,252.6,410,264],[622.4,211.2,609.4,270.6],[609.4,270.6,585.4,376.6],[513.7,250.7,528,190.1],[528,190.1,622.4,211.2],[557.3,239.2,553.2,258.9],[553.2,258.9,548,285.4],[446.7,252.6,504,263.8],[658.6,282.4,609.4,270.6],[609.4,270.6,553.2,258.9],[553.2,258.9,513.7,250.7],[640.1,362.8,640.3,369],[640.3,369,641.5,373.9],[641.5,373.9,647.5,381.6],[647.5,381.6,652.8,387.7],[652.8,387.7,658.4,393.9],[658.4,393.9,667.2,390.7],[667.2,390.7,676.7,386.7],[676.7,386.7,683.2,381.8],[683.2,381.8,688.6,375.6],[688.6,375.6,704.9,305.8],[704.9,305.8,707,297.8],[707,297.8,709.1,288.7],[709.1,288.7,713.6,267.9],[713.6,267.9,713.3,257.1],[713.3,257.1,704.9,243.6],[704.9,243.6,700.1,241.2],[700.1,241.2,696.9,239.5],[696.9,239.5,685.1,238.8],[685.1,238.8,681,239.8],[681,239.8,675.3,241.2],[675.3,241.2,666.6,249.3],[666.6,249.3,658.6,282.4],[658.6,282.4,655.7,295.1],[655.7,295.1,640.1,362.8],[707,297.8,752.5,308.1],[752.5,308.1,801,316.7],[801,316.7,859.2,330.2],[859.2,330.2,859.5,330.1],[859.5,330.1,864.5,328.5],[717.9,241.7,724.9,244],[724.9,244,763.1,258.2],[763.1,258.2,752.5,308.1],[752.5,308.1,744.1,344.6],[744.1,344.6,729.1,410.1],[729.1,410.1,728.7,411.8],[728.7,411.8,724.8,429.2],[515.8,401.3,517.3,408.8],[517.3,408.8,511,495.6],[308.6,452.3,430.2,478.3],[430.2,478.3,511,495.6],[511,495.6,564.9,505.1],[564.9,505.1,582.8,506.3],[582.8,506.3,604.2,504.1],[604.2,504.1,609,502.3],[609,502.3,607.6,511.5],[607.6,511.5,613.5,519.1],[613.5,519.1,634,522.5],[458.9,345,447.1,398.6],[170.3,117.1,302.8,148.8],[302.8,148.8,268.6,298.9],[268.6,298.9,260.6,333.8],[301.2,88.9,305.1,83],[305.1,83,375.5,-65],[700.1,241.2,703.5,228.2],[693.4,210.3,691.3,217.2],[691.3,217.2,689.6,223.1],[622.4,211.2,659,220],[659,220,661.2,211.4],[661.2,211.4,666.3,190.9],[666.3,190.9,685.1,98.5],[685.1,98.5,702.6,94.4],[702.6,94.4,721.5,96.2],[721.5,96.2,774.7,111],[774.7,111,785.2,116.7],[785.2,116.7,867.8,120.2],[867.8,120.2,888,121.2],[888,121.2,953.9,118.9],[953.9,118.9,966.8,128.4],[966.8,128.4,971.8,145.9],[971.8,145.9,970,155.5],[970,155.5,949.7,189.3],[949.7,189.3,941.4,202],[941.4,202,924.6,227.8],[924.6,227.8,910.9,257.4],[910.9,257.4,911.1,265.2],[862.8,274.7,862.9,269],[863.2,255,910.9,257.4],[729.1,215.8,730.3,209],[730.3,209,768.8,209.9],[768.8,209.9,864.2,211.9],[126.4,297.6,123.3,296.8],[123.3,296.8,78.9,286.5],[78.9,286.5,71.2,284.8],[71.2,284.8,18.2,272.4],[18.2,272.4,12,271],[12,271,9.6,270.4],[9.6,270.4,-55.7,255.3],[-53.1,89.2,32.4,110.2],[32.4,110.2,35.6,111],[156.9,318,151.6,342],[164,319.7,158.3,343.6],[138.7,313.7,133.3,337.8],[140.4,339.5,145.5,315.3],[655.7,295.1,661.6,301.8],[661.6,301.8,674.4,306.9],[674.4,306.9,688.1,309.9],[688.1,309.9,700.6,307.5],[700.6,307.5,704.9,305.8],[106.4,381.4,51.6,368.5],[51.6,368.5,1.7,356.6],[1.7,356.6,-1.3,356],[-1.3,356,-56.9,343.8],[302.8,148.8,374.8,165.7],[768.8,476.6,716.6,464.9],[716.6,464.9,671.4,454.7],[671.4,454.7,670.2,454.3],[670.2,454.3,646.3,448.6],[646.3,448.6,636.3,444.5],[636.3,444.5,630.7,439.7],[630.7,439.7,626.3,432.7],[626.3,432.7,624,424.4],[624,424.4,619.9,416.4],[619.9,416.4,615,410.9],[615,410.9,604.6,405.3],[604.6,405.3,599,402.7],[599,402.7,593,400.9],[593,400.9,582.8,399.5],[582.8,399.5,573.5,399.7],[573.5,399.7,564.4,400.4],[564.4,400.4,552.8,402.2],[552.8,402.2,536.7,405.6],[536.7,405.6,517.3,408.8],[770.2,471.3,828,486.1],[828,486.1,838.6,435.5],[429.6,273.4,419.2,335],[419.2,335,408.9,386.3],[704.9,243.6,717.9,241.7],[659,220,681,239.8],[724.9,244,725.7,241.8],[725.7,241.8,729.1,215.8],[359.5,232.4,330,357],[330,357,314.5,426.6],[314.5,426.6,308.6,452.3],[308.6,452.3,296.5,499.4],[296.5,499.4,291.7,518],[291.7,518,287.2,535.6],[287.2,535.6,282.6,553.6],[670.2,454.3,664.1,478.2],[664.1,478.2,661,497.6],[661,497.6,659.4,507.7],[659.4,507.7,655.3,526.3],[609,502.3,612.8,497.9],[612.8,497.9,619.7,472.2],[619.7,472.2,622.3,470.2],[622.3,470.2,625.4,470],[625.4,470,664.1,478.2],[419.2,335,458.9,345],[458.9,345,585.4,376.6],[838.6,435.5,845.3,432.9],[845.3,432.9,848,426.4],[848,426.4,864.5,328.5],[864.5,328.5,872,290.7],[544.8,166.5,555.9,116.6],[555.9,116.6,558.1,112.8],[558.1,112.8,561.3,109.9],[561.3,109.9,601,98],[601,98,608.6,97.6],[608.6,97.6,623.1,100.9],[623.1,100.9,657.7,103.4],[657.7,103.4,685.1,98.5],[785.2,116.7,768.8,209.9],[246.2,490.3,241.7,506.5],[241.7,506.5,237.9,524.2],[237.9,524.2,234.3,540.5],[234.3,540.5,232.6,548.3],[229,500.6,228.4,503.4],[228.4,503.4,227.7,506.9],[198.1,497.1,228.4,503.4],[228.4,503.4,241.7,506.5],[241.7,506.5,285,516.5],[252.3,523.9,251.6,527.4],[251.6,527.4,250.7,531.4],[280.7,533.9,251.6,527.4],[251.6,527.4,237.9,524.2],[237.9,524.2,193.9,513.4],[234.3,540.5,189.6,529.9],[285,516.5,291.7,518],[280.7,533.9,287.2,535.6],[213.3,404.8,195.3,475.8],[195.3,475.8,190.2,495.6],[190.2,495.6,182.5,525.9],[163.2,427.7,167.6,405.7],[167.6,405.7,168.5,402.1],[168.5,402.1,169.8,395.4],[246.2,490.3,248.2,488.1],[248.2,488.1,253.6,482.1],[253.6,482.1,268.9,416.8],[246.2,490.3,245.9,487.6],[245.9,487.6,244.8,479],[244.8,479,259,414.6],[195.3,475.8,245.9,487.6],[245.9,487.6,248.2,488.1],[248.2,488.1,296.5,499.4],[213.3,404.8,218.3,382.4],[218.3,382.4,228,338.9],[228,338.9,231.2,324.2],[268.9,416.8,281.7,358.8],[281.7,358.8,285.3,342.1],[259,414.6,275.9,338.8],[198.1,497.1,190.2,495.6],[314.5,426.6,320.2,427.7],[320.2,427.7,329.7,426.9],[329.7,426.9,338.8,429],[338.8,429,344.4,428.8],[344.4,428.8,352.5,431],[352.5,431,361.3,428.6],[361.3,428.6,372.4,429.3],[372.4,429.3,384.5,430.1],[384.5,430.1,395.1,431.4],[395.1,431.4,400.6,432.9],[400.6,432.9,403.9,436],[447.1,398.6,439.4,433.6],[439.4,433.6,437.5,443.2],[437.5,443.2,431.7,470.9],[314.5,426.6,268.9,416.8],[268.9,416.8,259,414.6],[259,414.6,213.3,404.8],[213.3,404.8,169.8,395.4],[169.8,395.4,158.1,392.8],[158.1,392.8,109,382],[109,382,106.4,381.4],[193.8,313.9,191.4,326.9],[268.6,298.9,245,291.9],[151.7,271.1,150.8,270.9],[150.8,270.9,146.7,270.1],[146.7,270.1,150.1,255.4],[150.1,255.4,137.5,252.7],[162.4,369.7,167.5,345.7],[167.5,345.7,175.2,309.4],[162.4,369.7,171.1,371.6],[171.1,371.6,179.2,373.6],[179.2,373.6,218.3,382.4],[162.4,369.7,158.1,392.8],[117.5,334.2,133.3,337.8],[133.3,337.8,140.4,339.5],[140.4,339.5,151.6,342],[151.6,342,158.3,343.6],[158.3,343.6,167.5,345.7],[78.9,286.5,89,245.6],[89,245.6,91.1,237.4],[91.1,237.4,106.7,241.2],[106.7,241.2,104.9,249.4],[104.9,249.4,133,256.9],[133,256.9,136.2,257.7],[104.9,249.4,89,245.6],[91.1,237.4,60.9,229.5],[60.9,229.5,73.4,178.6],[73.4,178.6,151.1,197.2],[106.7,241.2,109.6,231.5],[109.6,231.5,140.6,239.8],[56.9,329.2,56.3,327.8],[56.3,327.8,56.3,326.3],[56.3,326.3,56.7,324.9],[56.7,324.9,57.5,323.6],[57.5,323.6,58.7,322.7],[58.7,322.7,60.2,322.2],[60.2,322.2,61.7,322.3],[61.7,322.3,63.2,322.8],[63.2,322.8,64.4,323.8],[64.4,323.8,65.2,325.1],[65.2,325.1,65.5,326.6],[65.5,326.6,65.4,328.1],[65.4,328.1,64.7,329.5],[64.7,329.5,63.6,330.6],[63.6,330.6,62.1,331.3],[62.1,331.3,60.6,331.4],[60.6,331.4,59.2,331.1],[59.2,331.1,57.9,330.4],[57.9,330.4,56.9,329.2],[65.4,328.1,115.8,341.3],[-56.2,298.6,-0.3,312.4],[-0.3,312.4,8.4,314.5],[8.4,314.5,56.3,326.3],[61.7,322.3,71.2,284.8],[51.6,368.5,53.8,359.5],[53.8,359.5,56.5,348.5],[56.5,348.5,58.4,340.6],[58.4,340.6,60.6,331.4],[-1.3,356,3.6,335],[3.6,335,8.4,314.5],[8.4,314.5,13.5,292.8],[13.5,292.8,18.2,272.4],[111.7,358.9,162.4,369.7],[320.6,353.9,317.1,368.7],[317.1,368.7,281.7,358.8],[780.7,422.1,770.2,471.3],[770.2,471.3,768.8,476.6],[56.5,348.5,59.4,349],[112.5,355.3,105.8,354.1],[108.4,372.6,101.6,371.1],[221.6,337.4,202.8,332.5],[221.6,337.4,228,338.9],[197.8,314.9,200.5,300.2],[780.7,422.1,793.5,436.6],[768.8,476.6,761.2,512.1],[761.2,512.1,760.1,512.9],[760.1,512.9,756.4,512.8],[756.4,512.8,708.4,501.1],[708.4,501.1,707.1,505.9],[707.1,505.9,706.1,508.4],[706.1,508.4,703.9,508.6],[703.9,508.6,697.1,507.4],[697.1,507.4,661,497.6],[724.8,429.2,716.6,464.9],[713.9,476.9,708.4,501.1],[716.6,464.9,713.9,476.9],[801,316.7,794.8,324.2],[783.1,412.3,780.7,422.1],[794.8,324.2,790,330.6],[790,330.6,784.3,354.5],[784.3,354.5,752.8,346.8],[752.8,346.8,744.1,344.6],[374.8,165.7,367.6,197.9],[386.8,117.4,383.9,124.3],[106.3,393.6,103.3,406.2],[103.3,406.2,109.6,405],[90.6,484.1,89.8,484],[89.8,484,82.1,496.5],[784.3,354.5,771.7,409.5],[873.1,285.2,862.8,274.7],[497.8,161,496.9,164.3],[152.6,303.9,149.6,316.2],[138.7,313.7,145.5,315.3],[145.5,315.3,149.6,316.2],[149.6,316.2,156.9,318],[156.9,318,164,319.7],[109,382,107.4,389],[107.4,389,106.3,393.6],[12,271,13.2,264.6],[13.2,264.6,11.2,255.8],[11.2,255.8,9.7,252.4],[9.7,252.4,9.5,249.9],[9.5,249.9,11.1,247.2],[11.1,247.2,13.3,243.2],[13.3,243.2,15.9,237.5],[15.9,237.5,18.7,234.5],[18.7,234.5,27.3,232.9],[27.3,232.9,32.1,229.1],[32.1,229.1,36.9,222.7],[36.9,222.7,41.9,211.5],[41.9,211.5,43.5,206.9],[43.5,206.9,47,197.2],[47,197.2,52.7,173.9],[52.7,173.9,55.5,160.5],[55.5,160.5,54.9,157.6],[54.9,157.6,52.5,155.2],[52.5,155.2,50.4,152.1],[50.4,152.1,48.1,150.4],[48.1,150.4,38.7,143],[38.7,143,37.2,137.1],[37.2,137.1,36.8,131.1],[36.8,131.1,36,125.7],[36,125.7,29.3,125],[29.3,125,22.3,123.2],[22.3,123.2,-13,114],[-2.6,250.1,1.8,242.9],[1.8,242.9,9.6,236.4],[9.6,236.4,18.7,234.5],[36.9,222.7,45.7,225.9],[45.7,225.9,60.9,229.5],[52.7,173.9,73.4,178.6],[48.1,150.4,53.5,142.9],[53.5,142.9,57.4,138.6],[57.4,138.6,62.8,139.3],[62.8,139.3,74.3,132.7],[74.3,132.7,90.2,134.8],[53.8,359.5,52,359],[58.4,340.6,56.5,340.3],[3.6,335,9.8,336.3],[13.5,292.8,18.6,293.8],[-0.3,312.4,9.6,270.4],[18.8,216.2,0.4,216.9],[0.4,216.9,-11.1,213.2],[30.8,204,28.6,214.6],[28.6,214.6,18.8,216.2],[43.5,206.9,30.8,204],[29.3,125,32.4,110.2],[36,125.7,39,111.7],[728.7,411.8,684.8,402.1],[684.8,402.1,672,452.4],[672,452.4,671.4,454.7],[634,522.5,655.3,526.3],[655.3,526.3,665.5,528.1],[665.5,528.1,690.6,534.6],[690.6,534.6,712.8,540.5],[712.8,540.5,742.9,543.6],[742.9,543.6,779.3,539.5],[779.3,539.5,805.4,532.7],[805.4,532.7,813.3,525.5],[813.3,525.5,828,486.1],[801.8,330.4,801.6,338.9],[794.8,324.2,801.8,330.4],[783.7,409.6,783.1,412.3],[771.7,409.5,783.1,412.3],[375.7,121.2,378.6,114.2],[383.9,124.3,383.1,129.1],[431.7,470.9,430.2,478.3],[188.3,40.5,178.7,79.9],[178.7,79.9,170.3,117.1],[170.3,117.1,165.1,140.5],[165.1,140.5,151.1,197.2],[151.1,197.2,140.6,239.8],[140.6,239.8,137.5,252.7],[137.5,252.7,136.2,257.7],[136.2,257.7,127.9,291.7],[127.9,291.7,126.4,297.6],[126.4,297.6,124.7,304.6],[124.7,304.6,117.5,334.2],[117.5,334.2,115.8,341.3],[115.8,341.3,112.5,355.3],[112.5,355.3,111.7,358.9],[111.7,358.9,108.4,372.6],[108.4,372.6,106.4,381.4],[862.9,269,863.2,255],[863.2,255,864.2,211.9],[864.2,211.9,867.8,120.2],[703.5,228.2,704.9,222.7],[704.9,222.7,707.1,214.8],[689.6,223.1,685.1,238.8],[496.9,164.3,496.4,166.4],[872,290.7,873.1,285.2],[137.3,287.6,141.5,287.1],[141.5,287.1,145.4,285.3],[145.4,285.3,147.7,282.4],[147.7,282.4,149.1,278.9],[149.1,278.9,150.8,270.9],[133.6,254.6,133,256.9],[133,256.9,132.5,259],[189.9,33.6,270.8,75.3],[270.8,75.3,301.2,88.9],[301.2,88.9,375.7,121.2],[375.7,121.2,383.9,124.3],[383.9,124.3,431.3,140.7],[431.3,140.7,457.8,149.1],[457.8,149.1,483.6,157],[483.6,157,497.8,161],[497.8,161,576.1,180.4],[576.1,180.4,626.1,194],[626.1,194,647.5,199.8],[647.5,199.8,691.3,217.2],[691.3,217.2,704.9,222.7],[704.9,222.7,775.8,250.9],[775.8,250.9,808.1,263.3],[808.1,263.3,860.5,281.4],[860.5,281.4,873.1,285.2],[873.1,285.2,929.7,302],[929.7,302,1043.6,335.9],[189.9,33.6,188.3,40.5],[1055.7,332.2,862.8,274.7],[862.8,274.7,810.2,257.5],[810.2,257.5,778.5,245.1],[778.5,245.1,733.8,225.5],[733.8,225.5,707.1,214.8],[707.1,214.8,693.4,210.3],[693.4,210.3,649.7,194.3],[649.7,194.3,627.9,187],[627.9,187,577.4,175],[577.4,175,544.8,166.5],[544.8,166.5,484.9,150.5],[484.9,150.5,459.9,143.4],[459.9,143.4,432.7,135],[432.7,135,386.8,117.4],[386.8,117.4,378.6,114.2],[378.6,114.2,305.1,83],[305.1,83,290.6,76.8],[290.6,76.8,192.3,26.3],[125.4,291,127.9,291.7],[127.9,291.7,132.7,293],[135.7,297.3,135.1,299.7],[135.1,299.7,134.2,303.4],[123.9,294,123.3,296.8],[123.3,296.8,122.4,300.7],[122.4,303.8,124.7,304.6],[124.7,304.6,128.9,305.9],[929.7,302,926.5,310.7],[926.5,310.7,924.4,316],[924.4,316,921.3,321.3],[921.3,321.3,916.5,327.4],[916.5,327.4,912.9,333.5],[912.9,333.5,905,341.7],[905,341.7,900.1,356.4],[900.1,356.4,895.3,367.2],[895.3,367.2,889,381.6],[889,381.6,885.7,389.1],[885.7,389.1,882.9,393.6],[882.9,393.6,875.4,400.1],[875.4,400.1,869.7,405.6],[869.7,405.6,865.2,407.3],[865.2,407.3,858.9,411.6],[858.9,411.6,856.5,419.2],[856.5,419.2,854.6,445.3],[1026.7,393.5,973.3,377.6],[973.3,377.6,960.1,372.4],[960.5,365.7,960.1,372.4],[960.1,372.4,959.6,385.9],[959.6,385.9,961.1,402.1],[961.1,402.1,965.3,418.3],[965.3,418.3,968.4,430.1],[968.4,430.1,968.5,432.8],[968.5,432.8,967.3,433.9],[869.7,405.6,873.9,407.1],[873.9,407.1,876.8,408.1],[876.8,408.1,895.3,407.5],[895.3,407.5,895.4,408.1],[895.4,408.1,896.2,427.2],[896.2,427.2,896.3,429.3],[896.3,429.3,897.3,453.6],[897.3,453.6,897.6,459.8],[897.6,459.8,897.7,462.6],[897.3,453.6,930.4,453.9],[930.4,453.9,927.6,466.2],[927.6,466.2,927.1,470.9],[927.1,470.9,924.4,471.2],[924.4,471.2,923.3,485.8],[1008.2,487.2,992.6,484.3],[992.6,484.3,991.5,461.4],[991.5,461.4,978.8,459.6],[905,341.7,893.7,338.6],[893.7,338.6,891.7,339.2],[891.7,339.2,891.9,349.5],[891.9,349.5,891.5,362.8],[891.5,362.8,895.3,367.2],[889.4,460.2,897.6,459.8],[897.6,459.8,901.8,459.6],[901.8,459.6,901.9,462.4],[901.9,462.4,897.7,462.6],[897.7,462.6,889.5,463],[889.5,463,889.4,460.2],[882.9,393.6,895.2,395.1],[895.2,395.1,897.4,390.9],[897.4,390.9,904,391.4],[904,391.4,913.4,395.1],[913.4,395.1,919.9,401.5],[919.9,401.5,931.6,406.7],[896.5,406.7,896.5,408.1],[896.5,408.1,896.6,413.3],[896.6,413.3,901.6,413.2],[901.6,413.2,901.4,407.3],[901.4,407.3,898.6,407.3],[898.6,407.3,898.6,406.6],[898.6,406.6,896.5,406.7],[895.4,408.1,896.5,408.1],[878.9,199.4,892.5,199.4],[919.1,174.7,931.5,194.5],[931.5,194.5,941.4,202],[931.1,165.3,919.1,174.7],[919.1,174.7,909.2,176.2],[909.2,176.2,900,177.6],[900,177.6,894,174.5],[894,174.5,885.9,172.1],[885.9,172.1,882.2,175.1],[882.2,175.1,879.5,178.6],[879.5,178.6,878.8,185.6],[878.8,185.6,878.9,199.4],[330,357,318,409.2],[318,409.2,314.5,426.6],[318,409.2,340,409.2],[338.8,429,340,409.2]],"nodes":[{"id":"N01","name":"弘德楼","type":"教学","zone":"明德区","cap":420,"x":560.6,"y":233.3,"rd":12},{"id":"N02","name":"崇德楼","type":"教学","zone":"明德区","cap":380,"x":670.9,"y":319,"rd":23},{"id":"N03","name":"修德楼","type":"教学","zone":"明德区","cap":360,"x":240.2,"y":258.5,"rd":61},{"id":"N04","name":"英东楼","type":"教学","zone":"明德区","cap":400,"x":324.3,"y":202.4,"rd":43},{"id":"N05","name":"才德楼（信工楼）","type":"教学","zone":"明德区","cap":350,"x":195.6,"y":285.7,"rd":27},{"id":"N06","name":"文德楼","type":"教学","zone":"明德区","cap":300,"x":180.8,"y":243.8,"rd":59},{"id":"N07","name":"明德楼","type":"教学","zone":"明德区","cap":380,"x":461.4,"y":317.2,"rd":50},{"id":"N08","name":"立德楼","type":"教学","zone":"明德区","cap":360,"x":432.8,"y":457.4,"rd":24},{"id":"N09","name":"芙蓉苑","type":"居住","zone":"明德区","cap":460,"x":248.9,"y":378,"rd":55},{"id":"N10","name":"蔷薇苑","type":"居住","zone":"明德区","cap":460,"x":287.6,"y":398.8,"rd":47},{"id":"N11","name":"秋枫苑","type":"居住","zone":"明德区","cap":440,"x":231.1,"y":452.7,"rd":53},{"id":"N12","name":"丁香苑","type":"居住","zone":"明德区","cap":440,"x":265.8,"y":532.2,"rd":27},{"id":"N13","name":"海棠苑","type":"居住","zone":"明德区","cap":440,"x":276.1,"y":447.8,"rd":57},{"id":"N14","name":"紫荆苑","type":"居住","zone":"善美区","cap":420,"x":738.2,"y":460.3,"rd":40},{"id":"N15","name":"清园","type":"居住","zone":"善美区","cap":400,"x":805.3,"y":452.6,"rd":36},{"id":"N16","name":"碧桂苑","type":"居住","zone":"明德区","cap":420,"x":787.9,"y":504.6,"rd":50},{"id":"N17","name":"丹桂苑","type":"居住","zone":"思源区","cap":420,"x":839.7,"y":112,"rd":52},{"id":"N18","name":"音乐厅","type":"教学","zone":"明德区","cap":260,"x":477.8,"y":509.7,"rd":65},{"id":"N19","name":"体育馆北区","type":"运动","zone":"思源区","cap":1000,"x":738.3,"y":72.7,"rd":52},{"id":"N20","name":"游泳馆","type":"运动","zone":"明德区","cap":300,"x":101.7,"y":158.4,"rd":47},{"id":"N21","name":"思创楼","type":"教学","zone":"思源区","cap":320,"x":897.3,"y":141,"rd":39},{"id":"N22","name":"学思楼","type":"教学","zone":"思源区","cap":320,"x":898.3,"y":269.1,"rd":24},{"id":"N23","name":"足球场西区1","type":"运动","zone":"明德区","cap":500,"x":810,"y":375.6,"rd":59},{"id":"N24","name":"篮球场西区1","type":"运动","zone":"明德区","cap":400,"x":754.1,"y":381.7,"rd":59},{"id":"N25","name":"排球场东区","type":"运动","zone":"善美区","cap":300,"x":767.2,"y":331.7,"rd":37},{"id":"N26","name":"东门(大学路)","type":"出口","zone":"思源区","cap":null,"rate":90,"x":872,"y":290.7,"rd":0},{"id":"N27","name":"北门(珠玑大道)","type":"出口","zone":"思源区","cap":null,"rate":60,"x":862.8,"y":268.9,"rd":0},{"id":"N28","name":"南门(南岭大道)","type":"出口","zone":"思源区","cap":null,"rate":75,"x":696.5,"y":225.7,"rd":0}],"edges":[{"id":"E01","u":"N26","v":"N27","len":47,"w":36,"road":"珠玑大道","emergency":true,"flow":140,"pts":[[872,290.7],[872,290.7],[873.1,285.2],[862.8,274.7],[862.9,269],[862.8,268.9]]},{"id":"E02","u":"N10","v":"N13","len":104,"w":80,"road":"校内道路","emergency":false,"flow":90,"pts":[[287.6,398.8],[268.9,416.8],[276.1,447.8]]},{"id":"E03","u":"N17","v":"N21","len":128,"w":98,"road":"珠玑大道东","emergency":false,"flow":74,"pts":[[839.7,112],[867.8,120.2],[888,121.2],[897.3,141]]},{"id":"E04","u":"N22","v":"N27","len":148,"w":114,"road":"珠玑大道","emergency":true,"flow":122,"pts":[[898.3,269.1],[911.1,265.2],[910.9,257.4],[863.2,255],[862.9,269],[862.8,268.9]]},{"id":"E05","u":"N23","v":"N25","len":155,"w":119,"road":"校内道路","emergency":false,"flow":80,"pts":[[810,375.6],[784.3,354.5],[752.8,346.8],[767.2,331.7]]},{"id":"E06","u":"N15","v":"N24","len":168,"w":129,"road":"校内道路","emergency":false,"flow":80,"pts":[[805.3,452.6],[793.5,436.6],[780.7,422.1],[783.1,412.3],[771.7,409.5],[754.1,381.7]]},{"id":"E07","u":"N11","v":"N12","len":188,"w":145,"road":"校内道路","emergency":false,"flow":88,"pts":[[231.1,452.7],[244.8,479],[245.9,487.6],[246.2,490.3],[241.7,506.5],[237.9,524.2],[251.6,527.4],[265.8,532.2]]},{"id":"E08","u":"N22","v":"N26","len":195,"w":150,"road":"大学路","emergency":true,"flow":122,"pts":[[898.3,269.1],[911.1,265.2],[910.9,257.4],[863.2,255],[862.9,269],[862.8,274.7],[873.1,285.2],[872,290.7],[872,290.7]]},{"id":"E09","u":"N02","v":"N28","len":216,"w":166,"road":"南岭大道","emergency":true,"flow":128,"pts":[[670.9,319],[674.4,306.9],[661.6,301.8],[655.7,295.1],[658.6,282.4],[666.6,249.3],[675.3,241.2],[681,239.8],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E10","u":"N23","v":"N24","len":219,"w":168,"road":"校内道路","emergency":false,"flow":90,"pts":[[810,375.6],[784.3,354.5],[771.7,409.5],[754.1,381.7]]},{"id":"E11","u":"N09","v":"N10","len":245,"w":188,"road":"濂溪大道","emergency":false,"flow":92,"pts":[[248.9,378],[218.3,382.4],[213.3,404.8],[259,414.6],[268.9,416.8],[287.6,398.8]]},{"id":"E12","u":"N14","v":"N16","len":250,"w":192,"road":"校内道路","emergency":false,"flow":84,"pts":[[738.2,460.3],[716.6,464.9],[768.8,476.6],[761.2,512.1],[787.9,504.6]]},{"id":"E13","u":"N08","v":"N18","len":250,"w":192,"road":"濂溪大道","emergency":false,"flow":62,"pts":[[432.8,457.4],[431.7,470.9],[430.2,478.3],[511,495.6],[477.8,509.7]]},{"id":"E14","u":"N24","v":"N25","len":255,"w":196,"road":"校内道路","emergency":false,"flow":70,"pts":[[754.1,381.7],[771.7,409.5],[784.3,354.5],[752.8,346.8],[767.2,331.7]]},{"id":"E15","u":"N05","v":"N09","len":278,"w":214,"road":"丹霞大道","emergency":false,"flow":81,"pts":[[195.6,285.7],[200.5,300.2],[197.8,314.9],[216.8,319.5],[231.2,324.2],[228,338.9],[218.3,382.4],[248.9,378]]},{"id":"E16","u":"N15","v":"N16","len":285,"w":219,"road":"校内道路","emergency":false,"flow":82,"pts":[[805.3,452.6],[793.5,436.6],[780.7,422.1],[770.2,471.3],[768.8,476.6],[761.2,512.1],[787.9,504.6]]},{"id":"E17","u":"N02","v":"N25","len":297,"w":228,"road":"崇德环路","emergency":false,"flow":68,"pts":[[670.9,319],[674.4,306.9],[688.1,309.9],[700.6,307.5],[704.9,305.8],[707,297.8],[752.5,308.1],[744.1,344.6],[752.8,346.8],[767.2,331.7]]},{"id":"E18","u":"N07","v":"N08","len":304,"w":234,"road":"校内道路","emergency":false,"flow":74,"pts":[[461.4,317.2],[458.9,345],[447.1,398.6],[439.4,433.6],[437.5,443.2],[431.7,470.9],[432.8,457.4]]},{"id":"E19","u":"N14","v":"N15","len":305,"w":235,"road":"崇德东路","emergency":false,"flow":82,"pts":[[738.2,460.3],[716.6,464.9],[724.8,429.2],[728.7,411.8],[729.1,410.1],[780.7,422.1],[793.5,436.6],[805.3,452.6]]},{"id":"E20","u":"N16","v":"N24","len":313,"w":241,"road":"校内道路","emergency":false,"flow":82,"pts":[[787.9,504.6],[761.2,512.1],[768.8,476.6],[770.2,471.3],[780.7,422.1],[783.1,412.3],[771.7,409.5],[754.1,381.7]]},{"id":"E21","u":"N17","v":"N27","len":319,"w":245,"road":"珠玑大道","emergency":true,"flow":132,"pts":[[839.7,112],[867.8,120.2],[864.2,211.9],[863.2,255],[862.9,269],[862.8,268.9]]},{"id":"E22","u":"N01","v":"N02","len":328,"w":252,"road":"韶阳大道西","emergency":false,"flow":80,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[609.4,270.6],[658.6,282.4],[655.7,295.1],[661.6,301.8],[674.4,306.9],[670.9,319]]},{"id":"E23","u":"N14","v":"N24","len":333,"w":256,"road":"崇德东路","emergency":false,"flow":82,"pts":[[738.2,460.3],[716.6,464.9],[724.8,429.2],[728.7,411.8],[729.1,410.1],[780.7,422.1],[783.1,412.3],[771.7,409.5],[754.1,381.7]]},{"id":"E24","u":"N03","v":"N05","len":340,"w":262,"road":"丹霞大道","emergency":false,"flow":71,"pts":[[240.2,258.5],[245,291.9],[268.6,298.9],[260.6,333.8],[231.2,324.2],[216.8,319.5],[197.8,314.9],[200.5,300.2],[195.6,285.7]]},{"id":"E25","u":"N21","v":"N27","len":341,"w":262,"road":"珠玑大道","emergency":true,"flow":122,"pts":[[897.3,141],[888,121.2],[867.8,120.2],[864.2,211.9],[863.2,255],[862.9,269],[862.8,268.9]]},{"id":"E26","u":"N05","v":"N06","len":350,"w":269,"road":"丹霞大道","emergency":false,"flow":65,"pts":[[195.6,285.7],[200.5,300.2],[197.8,314.9],[193.8,313.9],[175.2,309.4],[152.6,303.9],[135.1,299.7],[126.4,297.6],[127.9,291.7],[136.2,257.7],[137.5,252.7],[150.1,255.4],[180.8,243.8]]},{"id":"E27","u":"N25","v":"N26","len":357,"w":275,"road":"大学路","emergency":true,"flow":120,"pts":[[767.2,331.7],[752.8,346.8],[784.3,354.5],[790,330.6],[794.8,324.2],[801,316.7],[859.2,330.2],[859.5,330.1],[864.5,328.5],[872,290.7],[872,290.7]]},{"id":"E28","u":"N27","v":"N28","len":359,"w":276,"road":"南岭大道","emergency":true,"flow":140,"pts":[[862.8,268.9],[862.9,269],[862.8,274.7],[810.2,257.5],[778.5,245.1],[733.8,225.5],[707.1,214.8],[693.4,210.3],[691.3,217.2],[689.6,223.1],[696.5,225.7]]},{"id":"E29","u":"N17","v":"N26","len":365,"w":281,"road":"大学路","emergency":true,"flow":132,"pts":[[839.7,112],[867.8,120.2],[864.2,211.9],[863.2,255],[862.9,269],[862.8,274.7],[873.1,285.2],[872,290.7],[872,290.7]]},{"id":"E30","u":"N26","v":"N28","len":368,"w":283,"road":"南岭大道","emergency":true,"flow":140,"pts":[[872,290.7],[872,290.7],[873.1,285.2],[860.5,281.4],[808.1,263.3],[775.8,250.9],[704.9,222.7],[691.3,217.2],[689.6,223.1],[696.5,225.7]]},{"id":"E31","u":"N01","v":"N28","len":371,"w":285,"road":"南岭大道","emergency":true,"flow":132,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[609.4,270.6],[658.6,282.4],[666.6,249.3],[675.3,241.2],[681,239.8],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E32","u":"N17","v":"N19","len":372,"w":286,"road":"珠玑大道","emergency":false,"flow":140,"pts":[[839.7,112],[867.8,120.2],[785.2,116.7],[774.7,111],[721.5,96.2],[738.3,72.7]]},{"id":"E33","u":"N25","v":"N28","len":373,"w":287,"road":"南岭大道","emergency":true,"flow":120,"pts":[[767.2,331.7],[752.8,346.8],[744.1,344.6],[752.5,308.1],[707,297.8],[709.1,288.7],[713.6,267.9],[713.3,257.1],[704.9,243.6],[700.1,241.2],[696.9,239.5],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E34","u":"N03","v":"N09","len":386,"w":297,"road":"丹霞大道","emergency":false,"flow":82,"pts":[[240.2,258.5],[245,291.9],[268.6,298.9],[260.6,333.8],[231.2,324.2],[228,338.9],[218.3,382.4],[248.9,378]]},{"id":"E35","u":"N21","v":"N26","len":388,"w":298,"road":"大学路","emergency":true,"flow":122,"pts":[[897.3,141],[888,121.2],[867.8,120.2],[864.2,211.9],[863.2,255],[862.9,269],[862.8,274.7],[873.1,285.2],[872,290.7],[872,290.7]]},{"id":"E36","u":"N25","v":"N27","len":403,"w":310,"road":"珠玑大道","emergency":true,"flow":120,"pts":[[767.2,331.7],[752.8,346.8],[784.3,354.5],[790,330.6],[794.8,324.2],[801,316.7],[859.2,330.2],[859.5,330.1],[864.5,328.5],[872,290.7],[873.1,285.2],[862.8,274.7],[862.9,269],[862.8,268.9]]},{"id":"E37","u":"N19","v":"N28","len":430,"w":331,"road":"南岭大道","emergency":true,"flow":140,"pts":[[738.3,72.7],[721.5,96.2],[702.6,94.4],[685.1,98.5],[666.3,190.9],[661.2,211.4],[659,220],[681,239.8],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E38","u":"N08","v":"N10","len":437,"w":336,"road":"濂溪大道","emergency":false,"flow":82,"pts":[[432.8,457.4],[431.7,470.9],[430.2,478.3],[308.6,452.3],[314.5,426.6],[268.9,416.8],[287.6,398.8]]},{"id":"E39","u":"N15","v":"N26","len":448,"w":345,"road":"大学路","emergency":true,"flow":130,"pts":[[805.3,452.6],[793.5,436.6],[780.7,422.1],[838.6,435.5],[845.3,432.9],[848,426.4],[864.5,328.5],[872,290.7],[872,290.7]]},{"id":"E40","u":"N04","v":"N07","len":481,"w":370,"road":"九龄大道","emergency":false,"flow":78,"pts":[[324.3,202.4],[347.4,208.3],[346,214.2],[346.7,220.3],[349.5,225.7],[353.9,229.9],[359.5,232.4],[363.7,232.9],[367.9,232.4],[378.8,244],[391,252.3],[400.3,258],[410,264],[416.8,268.2],[429.6,273.4],[419.2,335],[458.9,345],[461.4,317.2]]},{"id":"E41","u":"N15","v":"N27","len":495,"w":381,"road":"珠玑大道","emergency":true,"flow":130,"pts":[[805.3,452.6],[793.5,436.6],[780.7,422.1],[838.6,435.5],[845.3,432.9],[848,426.4],[864.5,328.5],[872,290.7],[873.1,285.2],[862.8,274.7],[862.9,269],[862.8,268.9]]},{"id":"E42","u":"N08","v":"N12","len":506,"w":389,"road":"勤学路","emergency":false,"flow":80,"pts":[[432.8,457.4],[431.7,470.9],[430.2,478.3],[308.6,452.3],[296.5,499.4],[291.7,518],[287.2,535.6],[280.7,533.9],[251.6,527.4],[265.8,532.2]]},{"id":"E43","u":"N08","v":"N11","len":509,"w":392,"road":"濂溪大道","emergency":false,"flow":80,"pts":[[432.8,457.4],[431.7,470.9],[430.2,478.3],[308.6,452.3],[296.5,499.4],[248.2,488.1],[245.9,487.6],[244.8,479],[231.1,452.7]]},{"id":"E44","u":"N01","v":"N07","len":548,"w":422,"road":"九龄大道","emergency":false,"flow":80,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[548,285.4],[543.2,286.6],[531.2,287.7],[510.1,289.7],[482.3,287.6],[460.7,284.2],[434.9,275.5],[429.6,273.4],[419.2,335],[458.9,345],[461.4,317.2]]},{"id":"E45","u":"N06","v":"N20","len":549,"w":422,"road":"创新路","emergency":false,"flow":60,"pts":[[180.8,243.8],[150.1,255.4],[137.5,252.7],[140.6,239.8],[151.1,197.2],[73.4,178.6],[52.7,173.9],[55.5,160.5],[54.9,157.6],[52.5,155.2],[50.4,152.1],[48.1,150.4],[53.5,142.9],[57.4,138.6],[62.8,139.3],[74.3,132.7],[90.2,134.8],[101.7,158.4]]},{"id":"E46","u":"N14","v":"N18","len":551,"w":424,"road":"濂溪大道","emergency":false,"flow":68,"pts":[[738.2,460.3],[716.6,464.9],[671.4,454.7],[670.2,454.3],[664.1,478.2],[625.4,470],[622.3,470.2],[619.7,472.2],[612.8,497.9],[609,502.3],[604.2,504.1],[582.8,506.3],[564.9,505.1],[511,495.6],[477.8,509.7]]},{"id":"E47","u":"N01","v":"N04","len":559,"w":430,"road":"九龄大道","emergency":false,"flow":82,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[548,285.4],[543.2,286.6],[531.2,287.7],[510.1,289.7],[482.3,287.6],[460.7,284.2],[434.9,275.5],[429.6,273.4],[416.8,268.2],[410,264],[400.3,258],[391,252.3],[378.8,244],[367.9,232.4],[363.7,232.9],[359.5,232.4],[353.9,229.9],[349.5,225.7],[346.7,220.3],[346,214.2],[347.4,208.3],[324.3,202.4]]},{"id":"E48","u":"N04","v":"N10","len":584,"w":449,"road":"勤学路","emergency":false,"flow":86,"pts":[[324.3,202.4],[347.4,208.3],[346,214.2],[346.7,220.3],[349.5,225.7],[353.9,229.9],[359.5,232.4],[330,357],[314.5,426.6],[268.9,416.8],[287.6,398.8]]},{"id":"E49","u":"N17","v":"N28","len":605,"w":465,"road":"南岭大道","emergency":true,"flow":132,"pts":[[839.7,112],[867.8,120.2],[785.2,116.7],[768.8,209.9],[730.3,209],[729.1,215.8],[725.7,241.8],[724.9,244],[717.9,241.7],[704.9,243.6],[700.1,241.2],[696.9,239.5],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E50","u":"N07","v":"N10","len":625,"w":481,"road":"丹霞大道","emergency":false,"flow":84,"pts":[[461.4,317.2],[458.9,345],[419.2,335],[408.9,386.3],[345.1,363.5],[330,357],[314.5,426.6],[268.9,416.8],[287.6,398.8]]},{"id":"E51","u":"N03","v":"N04","len":626,"w":482,"road":"丹霞大道","emergency":false,"flow":76,"pts":[[240.2,258.5],[245,291.9],[268.6,298.9],[260.6,333.8],[275.9,338.8],[282.3,341],[285.3,342.1],[320.6,353.9],[330,357],[359.5,232.4],[353.9,229.9],[349.5,225.7],[346.7,220.3],[346,214.2],[347.4,208.3],[324.3,202.4]]},{"id":"E52","u":"N04","v":"N05","len":629,"w":484,"road":"丹霞大道","emergency":false,"flow":75,"pts":[[324.3,202.4],[347.4,208.3],[346,214.2],[346.7,220.3],[349.5,225.7],[353.9,229.9],[359.5,232.4],[330,357],[320.6,353.9],[285.3,342.1],[282.3,341],[275.9,338.8],[260.6,333.8],[231.2,324.2],[216.8,319.5],[197.8,314.9],[200.5,300.2],[195.6,285.7]]},{"id":"E53","u":"N16","v":"N18","len":648,"w":498,"road":"濂溪大道","emergency":false,"flow":68,"pts":[[787.9,504.6],[761.2,512.1],[760.1,512.9],[756.4,512.8],[708.4,501.1],[707.1,505.9],[706.1,508.4],[703.9,508.6],[697.1,507.4],[661,497.6],[659.4,507.7],[655.3,526.3],[634,522.5],[613.5,519.1],[607.6,511.5],[609,502.3],[604.2,504.1],[582.8,506.3],[564.9,505.1],[511,495.6],[477.8,509.7]]},{"id":"E54","u":"N02","v":"N07","len":654,"w":503,"road":"崇德环路","emergency":false,"flow":76,"pts":[[670.9,319],[674.4,306.9],[661.6,301.8],[655.7,295.1],[658.6,282.4],[609.4,270.6],[585.4,376.6],[458.9,345],[461.4,317.2]]},{"id":"E55","u":"N03","v":"N07","len":667,"w":513,"road":"丹霞大道","emergency":false,"flow":74,"pts":[[240.2,258.5],[245,291.9],[268.6,298.9],[260.6,333.8],[275.9,338.8],[282.3,341],[285.3,342.1],[320.6,353.9],[330,357],[345.1,363.5],[408.9,386.3],[419.2,335],[458.9,345],[461.4,317.2]]},{"id":"E56","u":"N01","v":"N19","len":667,"w":513,"road":"珠玑3路","emergency":false,"flow":140,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[609.4,270.6],[622.4,211.2],[659,220],[661.2,211.4],[666.3,190.9],[685.1,98.5],[702.6,94.4],[721.5,96.2],[738.3,72.7]]},{"id":"E57","u":"N05","v":"N07","len":670,"w":515,"road":"丹霞大道","emergency":false,"flow":73,"pts":[[195.6,285.7],[200.5,300.2],[197.8,314.9],[216.8,319.5],[231.2,324.2],[260.6,333.8],[275.9,338.8],[282.3,341],[285.3,342.1],[320.6,353.9],[330,357],[345.1,363.5],[408.9,386.3],[419.2,335],[458.9,345],[461.4,317.2]]},{"id":"E58","u":"N04","v":"N09","len":674,"w":518,"road":"丹霞大道","emergency":false,"flow":86,"pts":[[324.3,202.4],[347.4,208.3],[346,214.2],[346.7,220.3],[349.5,225.7],[353.9,229.9],[359.5,232.4],[330,357],[320.6,353.9],[285.3,342.1],[282.3,341],[275.9,338.8],[260.6,333.8],[231.2,324.2],[228,338.9],[218.3,382.4],[248.9,378]]},{"id":"E59","u":"N03","v":"N08","len":678,"w":522,"road":"丹霞大道","emergency":false,"flow":72,"pts":[[240.2,258.5],[245,291.9],[268.6,298.9],[260.6,333.8],[275.9,338.8],[282.3,341],[285.3,342.1],[320.6,353.9],[330,357],[345.1,363.5],[408.9,386.3],[441.4,397.1],[447.1,398.6],[439.4,433.6],[437.5,443.2],[431.7,470.9],[432.8,457.4]]},{"id":"E60","u":"N04","v":"N08","len":680,"w":523,"road":"九龄大道","emergency":false,"flow":76,"pts":[[324.3,202.4],[347.4,208.3],[346,214.2],[346.7,220.3],[349.5,225.7],[353.9,229.9],[359.5,232.4],[363.7,232.9],[367.9,232.4],[378.8,244],[391,252.3],[400.3,258],[410,264],[416.8,268.2],[429.6,273.4],[419.2,335],[408.9,386.3],[441.4,397.1],[447.1,398.6],[439.4,433.6],[437.5,443.2],[431.7,470.9],[432.8,457.4]]},{"id":"E61","u":"N05","v":"N08","len":681,"w":524,"road":"丹霞大道","emergency":false,"flow":71,"pts":[[195.6,285.7],[200.5,300.2],[197.8,314.9],[216.8,319.5],[231.2,324.2],[260.6,333.8],[275.9,338.8],[282.3,341],[285.3,342.1],[320.6,353.9],[330,357],[345.1,363.5],[408.9,386.3],[441.4,397.1],[447.1,398.6],[439.4,433.6],[437.5,443.2],[431.7,470.9],[432.8,457.4]]},{"id":"E62","u":"N07","v":"N14","len":687,"w":528,"road":"丹霞大道","emergency":false,"flow":80,"pts":[[461.4,317.2],[458.9,345],[585.4,376.6],[658.4,393.9],[729.1,410.1],[728.7,411.8],[724.8,429.2],[716.6,464.9],[738.2,460.3]]},{"id":"E63","u":"N07","v":"N28","len":698,"w":537,"road":"南岭大道","emergency":true,"flow":128,"pts":[[461.4,317.2],[458.9,345],[585.4,376.6],[609.4,270.6],[658.6,282.4],[666.6,249.3],[675.3,241.2],[681,239.8],[685.1,238.8],[689.6,223.1],[696.5,225.7]]},{"id":"E64","u":"N01","v":"N18","len":711,"w":547,"road":"丹霞大道","emergency":false,"flow":68,"pts":[[560.6,233.3],[557.3,239.2],[553.2,258.9],[609.4,270.6],[585.4,376.6],[523,398.1],[515.8,401.3],[517.3,408.8],[511,495.6],[477.8,509.7]]},{"id":"E65","u":"N07","v":"N15","len":712,"w":548,"road":"丹霞大道","emergency":false,"flow":78,"pts":[[461.4,317.2],[458.9,345],[585.4,376.6],[658.4,393.9],[729.1,410.1],[780.7,422.1],[793.5,436.6],[805.3,452.6]]},{"id":"E66","u":"N07","v":"N09","len":715,"w":550,"road":"丹霞大道","emergency":false,"flow":84,"pts":[[461.4,317.2],[458.9,345],[419.2,335],[408.9,386.3],[345.1,363.5],[330,357],[320.6,353.9],[285.3,342.1],[282.3,341],[275.9,338.8],[260.6,333.8],[231.2,324.2],[228,338.9],[218.3,382.4],[248.9,378]]},{"id":"E67","u":"N13","v":"N11","len":246,"w":189,"road":"濂溪大道","emergency":false,"flow":88,"pts":[[276.1,447.8],[268.9,416.8],[259,414.6],[244.8,479],[231.1,452.7]]},{"id":"E68","u":"N20","v":"N05","len":732,"w":563,"road":"丹霞大道","emergency":false,"flow":65,"pts":[[101.7,158.4],[90.2,134.8],[74.3,132.7],[62.8,139.3],[57.4,138.6],[53.5,142.9],[48.1,150.4],[50.4,152.1],[52.5,155.2],[54.9,157.6],[55.5,160.5],[52.7,173.9],[73.4,178.6],[60.9,229.5],[91.1,237.4],[106.7,241.2],[104.9,249.4],[133,256.9],[136.2,257.7],[127.9,291.7],[126.4,297.6],[135.1,299.7],[152.6,303.9],[175.2,309.4],[193.8,313.9],[197.8,314.9],[200.5,300.2],[195.6,285.7]]}]};
+
+const GRAPH = {
+  nodes: DATA.nodes.map(n => ({
+    ...n, x:n.x, y:n.y,
+    cap :(n.cap  == null ? Infinity : n.cap),      // 楼宇：可疏散人数
+    rate:(n.rate == null ? Infinity : n.rate)      // 出口：通行能力（人/分钟）
+  })),
+  edges: DATA.edges
+};
+
+/* ===== 状态 ===== */
+const state = {
+  mode:"single",
+  start:"N04",
+  multi:[],
+  people:400,               // 起点待疏散人数（默认取楼宇容量）
+  congest:false,
+  congestK:1.0,
+  preferEmergency:true,
+  lastResult:null,
+  showAllExits:false,
+  zoom:1,
+  panX:0, panY:0,
+  layers:{ road:true, edge:true, label:false, node:true }
+};
+
+/* 起点人数：主起点取用户输入，其余起点取楼宇容量 */
+function peopleOf(id){
+  if(id === state.start) return Math.max(1, Math.round(Number(state.people) || 1));
+  const n = nodeById(id);
+  return Math.max(1, n && isFinite(n.cap) ? n.cap : 300);
+}
+
+/* ===== 工具 ===== */
+const $ = s => document.querySelector(s);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const nodeById = id => GRAPH.nodes.find(n => n.id === id);
+const exits = () => GRAPH.nodes.filter(n => n.type === "出口");
+const edgeOf = (a,b) => GRAPH.edges.find(e => (e.u===a&&e.v===b)||(e.u===b&&e.v===a));
+
+function buildAdj(){
+  const adj = {};
+  GRAPH.nodes.forEach(n => adj[n.id] = []);
+  GRAPH.edges.forEach(e => {
+    adj[e.u].push({ v:e.v, w:e.w, edge:e });
+    adj[e.v].push({ v:e.u, w:e.w, edge:e });
+  });
+  return adj;
+}
+
+function effectiveWeight(edge, k){
+  const flowFactor = Math.min(1.2, edge.flow / 120);
+  return edge.w * (1 + (k - 1) * flowFactor);
+}
+
+/* 当前生效边权：开启拥堵时按道路人流量折算 */
+function walkWeight(edge){
+  return state.congest ? effectiveWeight(edge, state.congestK) : edge.w;
+}
+
+/* ===== Dijkstra（双目标：步行耗时 → 应急通道累计长度） =====
+ * blockSet：不允许被“穿过”的中继节点。求解到某个出口时，把其余出口全部设为
+ *           禁行中继，避免出现“先走到南门、再穿过南门去北门”这类不合理路线。
+ * 应急优先：耗时相差 5% 以内视为“同等条件”，此时优先应急通道累计长度更长的路线。
+ */
+function dijkstra(source, blockSet){
+  const adj = buildAdj();
+  const blocked = blockSet || new Set();
+  const t = {}, em = {}, pred = {}, done = {};
+  GRAPH.nodes.forEach(n => { t[n.id] = Infinity; em[n.id] = -1; pred[n.id] = null; done[n.id] = false; });
+  t[source] = 0; em[source] = 0;
+
+  while(true){
+    let u = null;
+    GRAPH.nodes.forEach(n => {
+      if(done[n.id]) return;
+      if(u === null){ u = n.id; return; }
+      const dt = t[n.id] - t[u];
+      if(dt < -1e-9 || (Math.abs(dt) <= 1e-9 && em[n.id] > em[u])) u = n.id;
+    });
+    if(u === null || t[u] === Infinity) break;
+    done[u] = true;
+
+    adj[u].forEach(nb => {
+      if(done[nb.v] || blocked.has(nb.v)) return;
+      const nt = t[u] + walkWeight(nb.edge);
+      const ne = em[u] + (nb.edge.emergency ? nb.edge.len : 0);
+      const cur = t[nb.v];
+      const tol = (state.preferEmergency && isFinite(cur)) ? Math.max(2, cur * 0.05) : 0;
+      if(nt < cur - tol || (Math.abs(nt - cur) <= tol && ne > em[nb.v])){
+        t[nb.v] = nt; em[nb.v] = ne; pred[nb.v] = u;
+      }
+    });
+  }
+  return { dist:t, emer:em, pred };
+}
+
+function reconstruct(pred, target){
+  const path = [];
+  let cur = target;
+  while(cur !== null){ path.unshift(cur); cur = pred[cur]; }
+  return path;
+}
+
+function lenOf(path){
+  let sum = 0;
+  for(let i = 0; i < path.length - 1; i++){
+    const e = edgeOf(path[i], path[i + 1]);
+    if(e) sum += e.len;
+  }
+  return sum;
+}
+
+/* ===== 多出口评分：步行耗时（越短越好） + 通行能力（越大越好） ===== */
+function rankExits(source, peopleArg){
+  const people = peopleArg == null ? state.people : peopleArg;
+  const all = exits();
+
+  const list = all.map(target => {
+    const blocked = new Set(all.filter(x => x.id !== target.id).map(x => x.id));
+    const { dist, emer, pred } = dijkstra(source, blocked);
+    const d = dist[target.id];
+    const reachable = isFinite(d);
+    const path = reachable ? reconstruct(pred, target.id) : [];
+    return {
+      node: target,
+      walk: d,
+      dist: d,
+      len: reachable ? lenOf(path) : 0,
+      emerLen: reachable ? emer[target.id] : 0,
+      path: path,
+      roads: reachable ? roadNamesOf(path) : [],
+      reachable: reachable
+    };
+  });
+
+  const reach = list.filter(r => r.reachable);
+  if(reach.length){
+    const ws = reach.map(r => r.walk), wMin = Math.min(...ws), wMax = Math.max(...ws);
+    const rs = reach.map(r => r.node.rate), rMin = Math.min(...rs), rMax = Math.max(...rs);
+    const norm = (v, lo, hi) => hi === lo ? 0 : (v - lo) / (hi - lo);
+
+    reach.forEach(r => {
+      r.walkNorm = norm(r.walk, wMin, wMax);
+      r.rateNorm = isFinite(r.node.rate) ? norm(r.node.rate, rMin, rMax) : 0;
+      r.score = 0.65 * r.walkNorm - 0.35 * r.rateNorm;
+      r.queue = isFinite(r.node.rate) ? people / r.node.rate * 60 : 0;  // 全部人流经此出口的排队
+      r.total = r.walk + r.queue;
+    });
+    reach.sort((a, b) => a.score - b.score);
+  }
+  return reach.concat(list.filter(r => !r.reachable));
+}
+
+/* ===== 人数分流：按人数降序，逐批投放到“预计完成时间最早”的出口 ===== */
+function allocate(starts){
+  const ex = exits();
+  const slot = {};
+  ex.forEach(x => slot[x.id] = { node:x, people:0, finish:0, arrive:Infinity });
+
+  starts.slice().sort((a, b) => b.people - a.people).forEach(s => {
+    let best = null;
+    ex.forEach(x => {
+      const r = s.routes.find(o => o.node.id === x.id && o.reachable);
+      if(!r) return;
+      const arrive = Math.max(slot[x.id].finish, r.walk);
+      const done = arrive + s.people / (isFinite(x.rate) ? x.rate : 60) * 60;
+      if(!best || done < best.done - 1e-9) best = { x:x, done:done, arrive:arrive, walk:r.walk, route:r };
+    });
+    if(!best) return;
+    s.assign = best.x.id;
+    s.assignSeconds = best.done;
+    slot[best.x.id].people += s.people;
+    slot[best.x.id].finish = best.done;
+    slot[best.x.id].arrive = Math.min(slot[best.x.id].arrive, best.arrive);
+  });
+
+  const slots = ex.map(x => slot[x.id]);
+  const used = slots.filter(v => v.people > 0);
+  const makespan = used.length ? Math.max(...used.map(v => v.finish)) : 0;
+  return { slots: slots, makespan: makespan };
+}
+
+/* =====================================================================
+ * 二、渲染
+ * =================================================================== */
+function renderStats(){
+  const set=(id,v)=>{const el=$(id);if(el)el.textContent=v;};
+  set("#stat-nodes",GRAPH.nodes.length);
+  set("#stat-edges",GRAPH.edges.length);
+  set("#stat-exits",exits().length);
+  // 功能分区数量由节点数据实际统计，避免与数据不一致（原版硬编码为 4，实际只有 3 个分区）
+  const zones = new Set(GRAPH.nodes.map(n => n.zone));
+  set("#stat-zones",zones.size);
+}
+
+function startPool(){ return GRAPH.nodes.filter(n => n.type !== "出口"); }
+
+function highlight(name, kw){
+  const safe = esc(name);
+  if(!kw) return safe;
+  const k = kw.trim();
+  if(!k) return safe;
+  const idx = name.toLowerCase().indexOf(k.toLowerCase());
+  if(idx < 0) return safe;
+  const before = esc(name.slice(0, idx));
+  const hit = esc(name.slice(idx, idx + k.length));
+  const after = esc(name.slice(idx + k.length));
+  return before + '<span class="combo-hl">' + hit + '</span>' + after;
+}
+
+function filterStartList(kw){
+  const pool = startPool();
+  const k = (kw || "").trim().toLowerCase();
+  const list = k ? pool.filter(n => n.name.toLowerCase().includes(k) || n.id.toLowerCase().includes(k)) : pool;
+  const box = $("#start-list");
+  if(!list.length){
+    box.innerHTML = '<div class="combo-empty">未匹配到「' + esc(kw.trim()) + '」，请换个关键词</div>';
+    return;
+  }
+  const typeColor = { "教学":"#6db6ff", "居住":"#c084fc", "餐饮":"#4dd0e1", "运动":"#3ddc97" };
+  box.innerHTML = list.map(n =>
+    '<div class="combo-item" data-id="' + n.id + '">' +
+      '<span class="ci-dot" style="background:' + (typeColor[n.type]||'#9fc4e8') + '"></span>' +
+      '<span class="ci-name">' + highlight(n.name, kw) + '</span>' +
+      '<span class="ci-meta">' + esc(n.zone) + ' · ' + n.id + '</span>' +
+    '</div>').join("");
+  Array.prototype.forEach.call(box.querySelectorAll(".combo-item"), it => {
+    it.addEventListener("click", () => chooseStart(it.getAttribute("data-id")));
+  });
+}
+
+function chooseStart(id){
+  const n = nodeById(id);
+  if(!n) return;
+  state.start = id;
+  $("#start-input").value = n.name;
+  // 人数默认取该楼宇可疏散人数，用户仍可手动修改
+  if(isFinite(n.cap)){ state.people = Math.round(n.cap); $("#people").value = state.people; }
+  $("#start-combo").classList.remove("open");
+  setStatus("已选择起点：" + n.name + "（" + state.people + " 人）");
+}
+
+function resolveStartFromInput(){
+  const raw = ($("#start-input").value || "").trim().toLowerCase();
+  if(!raw) return null;
+  const pool = startPool();
+  const exact = pool.find(n => n.name.toLowerCase() === raw);
+  if(exact) return exact.id;
+  const sub = pool.find(n => n.name.toLowerCase().includes(raw));
+  if(sub) return sub.id;
+  const byId = pool.find(n => n.id.toLowerCase() === raw);
+  return byId ? byId.id : null;
+}
+
+function renderStartSelect(){
+  const n = nodeById(state.start);
+  $("#start-input").value = n ? n.name : "";
+  const pool = startPool();
+  const picks = $("#multi-picks");
+  picks.innerHTML = pool.map(x =>
+    '<label class="check"><input type="checkbox" value="' + x.id + '" ' + (state.multi.includes(x.id)?"checked":"") + '> ' + esc(x.name) + '</label>').join("");
+  Array.prototype.forEach.call(picks.querySelectorAll("input"), cb => {
+    cb.addEventListener("change", () => {
+      state.multi = Array.prototype.map.call(picks.querySelectorAll("input:checked"), c => c.value);
+    });
+  });
+}
+
+function renderTables(){
+  const typeTag = t => {
+    const map = { "教学":["t-node","教学场所"], "居住":["t-fac","居住场所"], "餐饮":["t-fac","餐饮服务"], "运动":["t-fac","运动设施"], "出口":["t-exit","安全出口"] };
+    const pair = map[t] || ["t-road", t];
+    return '<span class="tag ' + pair[0] + '">' + pair[1] + '</span>';
+  };
+  $("#node-table tbody").innerHTML = GRAPH.nodes.map(n =>
+    '<tr><td class="t-node">' + n.id + '</td><td>' + esc(n.name) + '</td><td>' + typeTag(n.type) + '</td><td>' + esc(n.zone) + '</td>' +
+    '<td>' + (n.type === "出口" ? "—" : (isFinite(n.cap) ? n.cap : "—")) + '</td>' +
+    '<td>' + (n.type === "出口" ? (isFinite(n.rate) ? n.rate : "—") : "—") + '</td></tr>').join("");
+
+  $("#edge-table tbody").innerHTML = GRAPH.edges.map(e =>
+    '<tr><td class="t-road">' + esc(e.road) + '</td><td>' + e.u + '</td><td>' + e.v + '</td><td>' + e.len + '</td><td>' + e.w + '</td><td>' + (e.emergency ? '<span class="tag" style="color:var(--gold)">应急通道</span>' : '<span class="tag" style="color:var(--muted)">双向通行</span>') + '</td></tr>').join("");
+}
+
+/* ----- 地图 SVG 渲染（真实路网版） ----- */
+const NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs){
+  const el = document.createElementNS(NS, tag);
+  Object.keys(attrs || {}).forEach(k => el.setAttribute(k, attrs[k]));
+  return el;
+}
+// 折线转 path 的 d 属性
+function ptsToD(pts){
+  return pts.map((p,i) => (i?"L":"M") + p[0] + " " + p[1]).join(" ");
+}
+// 折线中点（用于放置边权标签）
+function midOf(pts){
+  const i = Math.floor(pts.length / 2);
+  return pts[i];
+}
+
+/* 路径配色：推荐 / 备选 / 多起点 */
+const PATH_STYLE = [
+  { color:"#e23a5a", width:5.4, glow:15, opacity:1 },
+  { color:"#8b5cf6", width:3.4, glow:8,  opacity:.85 },
+  { color:"#e8a33d", width:3.0, glow:7,  opacity:.8  }
+];
+const MULTI_STYLE = { color:"#7c93ab", width:2.4, glow:6, opacity:.7 };
+
+/* 个别标签的偏移，避免互相压字（三个出口相距很近，按放射方向错开） */
+const LABEL_OFFSET = {
+  N09:[0,-13,"middle"],
+  N23:[0,-13,"middle"],
+  N24:[0,17,"middle"],
+  N25:[0,-13,"middle"],
+  N22:[13,-6,"start"],
+  N26:[0,28,"middle"],
+  N27:[-16,-12,"end"],
+  N28:[-16,-12,"end"]
+};
+
+function drawMap(highlightPaths){
+  const svg = $("#map-svg");
+  svg.innerHTML = "";
+  const g = svgEl("g", {});
+  svg.appendChild(g);
+  const L = state.layers;
+
+  /* 1) 真实道路底图：先用略宽的浅色做路基，再叠一条白色，形成道路观感 */
+  if(L.road){
+    const d = DATA.roads.map(r => "M" + r[0] + " " + r[1] + "L" + r[2] + " " + r[3]).join("");
+    g.appendChild(svgEl("path", { d:d, fill:"none", stroke:"#dde4ed", "stroke-width":4.2, "stroke-linecap":"round" }));
+    g.appendChild(svgEl("path", { d:d, fill:"none", stroke:"#f3f6fa", "stroke-width":2.2, "stroke-linecap":"round" }));
+  }
+
+  /* 2) 图模型的边：沿真实道路的折线（应急通道用淡金虚线示意，不抢主视觉） */
+  if(L.edge){
+    GRAPH.edges.forEach(e => {
+      if(e.emergency && state.preferEmergency){
+        g.appendChild(svgEl("path", {
+          d:ptsToD(e.pts), fill:"none",
+          stroke:"rgba(201,145,52,.55)", "stroke-width":1.7,
+          "stroke-dasharray":"6 5", "stroke-linecap":"round"
+        }));
+      }else{
+        g.appendChild(svgEl("path", {
+          d:ptsToD(e.pts), fill:"none",
+          stroke:"rgba(96,134,176,.34)", "stroke-width":1.9, "stroke-linecap":"round"
+        }));
+      }
+    });
+  }
+
+  /* 3) 边权标签：默认只标路径上的边 */
+  const pathEdgeSet = new Set();
+  (highlightPaths || []).forEach(p => {
+    for(let i=0;i<p.length-1;i++){
+      const e = edgeOf(p[i], p[i+1]);
+      if(e) pathEdgeSet.add(e.id);
+    }
+  });
+  if(L.label || pathEdgeSet.size){
+    GRAPH.edges.forEach(e => {
+      const onPath = pathEdgeSet.has(e.id);
+      if(!L.label && !onPath) return;
+      const m = midOf(e.pts);
+      const label = svgEl("text", {
+        x:m[0], y:m[1] - 4, "text-anchor":"middle",
+        fill: e.emergency ? "#b97a1f" : "#41597a",
+        "font-size": onPath ? 11 : 9.5, "font-family":"Consolas, Microsoft YaHei",
+        "paint-order":"stroke", stroke:"#ffffff", "stroke-width":3.2,
+        opacity: onPath ? 1 : .75
+      });
+      const w = state.congest ? Math.round(effectiveWeight(e, state.congestK)) : e.w;
+      label.textContent = w + "s";
+      g.appendChild(label);
+    });
+  }
+
+  /* 4) 高亮路径：倒序绘制，保证推荐路径（索引 0）画在最上层 */
+  const ordered = (highlightPaths || []).map((p, i) => ({ p, i })).reverse();
+  ordered.forEach(({ p, i }) => {
+    const st = i < PATH_STYLE.length ? PATH_STYLE[i] : MULTI_STYLE;
+    for(let k=0;k<p.length-1;k++){
+      const e = edgeOf(p[k], p[k+1]);
+      if(!e) continue;
+      g.appendChild(svgEl("path", {
+        d:ptsToD(e.pts), fill:"none", stroke:st.color,
+        "stroke-width": st.width + st.glow, "stroke-linecap":"round", "stroke-linejoin":"round",
+        opacity:.13
+      }));
+      g.appendChild(svgEl("path", {
+        d:ptsToD(e.pts), fill:"none", stroke:st.color,
+        "stroke-width": st.width, "stroke-linecap":"round", "stroke-linejoin":"round",
+        opacity:st.opacity
+      }));
+    }
+  });
+
+  /* 5) 节点 */
+  if(L.node){
+    GRAPH.nodes.forEach(n => {
+      const isExit = n.type === "出口";
+      // 东门与北门在路网中仅相距约 24 个视图单位，圆点半径过大时两个出口会糊成一团
+      const r = isExit ? 8.5 : 6.5;
+      if(isExit){
+        g.appendChild(svgEl("circle", { cx:n.x, cy:n.y, r:r + 3.5, fill:"rgba(23,138,85,.16)" }));
+      }
+      g.appendChild(svgEl("circle", {
+        cx:n.x, cy:n.y, r:r,
+        fill: isExit ? "#178a55" : "#ffffff",
+        stroke: isExit ? "#178a55" : "#0067c0",
+        "stroke-width": isExit ? 2.4 : 2
+      }));
+      const off = LABEL_OFFSET[n.id] || [0, r + 13, "middle"];
+      const label = svgEl("text", {
+        x:n.x + off[0], y:n.y + off[1],
+        fill: isExit ? "#0f6b41" : "#1b2a3d",
+        "font-size": isExit ? 11.5 : 10.5,
+        "text-anchor": off[2], "font-family":"Microsoft YaHei",
+        "paint-order":"stroke", stroke:"#ffffff", "stroke-width":3
+      });
+      label.textContent = n.name;
+      g.appendChild(label);
+    });
+  }
+
+  applyView();
+}
+
+function applyView(){
+  const svg = $("#map-svg");
+  const vb = DATA.viewBox;
+  svg.setAttribute("viewBox", (-state.panX/state.zoom) + " " + (-state.panY/state.zoom) + " " + (vb[0]/state.zoom) + " " + (vb[1]/state.zoom));
+}
+
+/* ----- 结果渲染 ----- */
+function renderResult(result){
+  const box = $("#result");
+  if(!result || !result.routes || !result.routes.length){ box.innerHTML = '<div class="empty">暂无可达的安全出口，请检查图数据。</div>'; return; }
+
+  const reach = result.routes.filter(r => r.reachable);
+  if(!reach.length){ box.innerHTML = '<div class="empty">从该起点无法到达任何安全出口，请检查图数据。</div>'; return; }
+
+  const show = state.showAllExits ? reach : reach.slice(0, 2);
+
+  let html = "";
+  show.forEach((r, idx) => {
+    const nodes = r.path.map(id => nodeById(id));
+    const rateTxt = isFinite(r.node.rate) ? r.node.rate + " 人/分" : "未标定";
+    const totalLen = r.len;
+    html += '<div class="route-card ' + (idx===0?"top":"") + '">' +
+      '<div class="route-head">' +
+        '<span class="rank">' + (idx+1) + '</span>' +
+        '<h3>出口：' + esc(r.node.name) + '</h3>' +
+        '<span class="badge exit">可达</span>' +
+        '<span class="badge cap">通行能力 ' + rateTxt + '</span>' +
+        '<span class="badge score">评分 ' + r.score.toFixed(2) + '</span>' +
+      '</div>' +
+      '<div class="route-path">' +
+        nodes.map((n,i) => {
+          const cls = i===0 ? "start" : (i===nodes.length-1 ? "dest" : "");
+          const arrow = i===0 ? "" : '<span class="arrow">→</span>';
+          return arrow + '<span class="node ' + cls + '">' + esc(n.name) + '</span>';
+        }).join("") +
+      '</div>' +
+      '<div class="route-stat">' +
+        '<div><b>' + Math.round(r.dist) + '</b>等效耗时（秒）</div>' +
+        '<div><b>' + Math.round(totalLen) + '</b>沿路距离（米）</div>' +
+        '<div><b>' + (r.path.length-1) + '</b>途经路段</div>' +
+        '<div><b>' + (r.roads.map(x=>esc(x)).join("、") || "—") + '</b>主要道路</div>' +
+      '</div>' +
+      '<div class="score-line">' +
+        '<span>耗时归一 <b>' + r.walkNorm.toFixed(2) + '</b></span>' +
+        '<span>通行能力归一 <b>' + r.rateNorm.toFixed(2) + '</b></span>' +
+        '<span>应急通道 <b>' + Math.round(r.emerLen) + ' 米</b>（占 ' + (r.len ? Math.round(r.emerLen / r.len * 100) : 0) + '%）</span>' +
+        '<span>' + result.people + ' 人全部经此出口排队 <b>' + (r.queue/60).toFixed(1) + ' 分</b></span>' +
+        '<span>步行＋排队合计 <b>' + (r.total/60).toFixed(1) + ' 分</b></span>' +
+      '</div>' +
+    '</div>';
+  });
+  if(reach.length > show.length){
+    html += '<div class="more-row"><button id="btn-more-exits">展开全部 ' + reach.length + ' 个可达出口</button></div>';
+  }else if(reach.length > 2 && state.showAllExits){
+    html += '<div class="more-row"><button id="btn-less-exits">只看前两个方向</button></div>';
+  }
+
+  html += renderAlloc(result);
+  if(result.starts && result.starts.length > 1) html += renderAssign(result);
+  box.innerHTML = html;
+
+  const more = $("#btn-more-exits");
+  if(more) more.addEventListener("click", () => { state.showAllExits = true; renderResult(state.lastResult); });
+  const less = $("#btn-less-exits");
+  if(less) less.addEventListener("click", () => { state.showAllExits = false; renderResult(state.lastResult); });
+}
+
+/* 人数分流汇总表 */
+function renderAlloc(result){
+  const alloc = result.alloc;
+  if(!alloc || !alloc.slots) return "";
+  const total = alloc.slots.reduce((s, v) => s + v.people, 0);
+  if(!total) return "";
+  const mins = Math.max(alloc.makespan / 60, 1 / 60);
+  const rows = alloc.slots.map(v => {
+    const cap = isFinite(v.node.rate) ? v.node.rate : 60;
+    const load = Math.min(1, v.people / (cap * mins));
+    return '<tr><td>' + esc(v.node.name) + '</td>' +
+      '<td>' + (v.people ? v.people + ' 人' : '—') + '</td>' +
+      '<td>' + cap + '</td>' +
+      '<td>' + (v.people ? (v.people / cap).toFixed(1) + ' 分' : '—') + '</td>' +
+      '<td>' + (v.people ? (v.finish / 60).toFixed(1) + ' 分' : '—') + '</td>' +
+      '<td><div class="bar"><i style="width:' + Math.round(load * 100) + '%"></i></div></td></tr>';
+  }).join("");
+  const bottle = alloc.slots.filter(v => v.people).sort((a, b) => b.finish - a.finish)[0];
+  return '<div class="route-card">' +
+    '<h3 style="font-size:15px;margin:0 0 6px">人数分流与疏散完成时间</h3>' +
+    '<p class="sub" style="margin:0 0 12px;font-size:12px">按人数降序，逐批投放到“预计完成时间最早”的出口；负载＝该出口人数 ÷（通行能力 × 整体完成时间）。</p>' +
+    '<div class="alloc"><table><thead><tr><th>安全出口</th><th>分配人数</th><th>通行能力(人/分)</th><th>排队时长</th><th>完成时间</th><th>负载</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td colspan="6">整体疏散完成时间约 <b>' + (alloc.makespan / 60).toFixed(1) + ' 分钟</b>（合计 ' + total + ' 人）' +
+      (bottle ? '　·　瓶颈出口：' + esc(bottle.node.name) + '，建议增开通道或错峰引导' : '') +
+    '</td></tr></tfoot></table></div></div>';
+}
+
+/* 多起点分配明细 */
+function renderAssign(result){
+  let html = '<div class="route-card"><h3 style="font-size:15px;margin:0 0 12px">各起点分配结果</h3><div class="timeline">';
+  result.starts.forEach((s, i) => {
+    const r = s.routes.find(o => o.node.id === s.assign && o.reachable) || s.routes.find(o => o.reachable);
+    if(!r){
+      html += '<div class="tl-step"><span class="tl-idx">' + (i + 1) + '</span><div class="tl-body"><p>' + esc(s.node.name) + '：暂无可达出口</p></div></div>';
+      return;
+    }
+    html += '<div class="tl-step"><span class="tl-idx">' + (i + 1) + '</span>' +
+      '<div class="tl-body">' +
+        '<p><b>' + esc(s.node.name) + '</b>（' + s.people + ' 人） → ' + esc(r.node.name) + '（步行 ' + Math.round(r.walk) + ' 秒 / ' + Math.round(r.len) + ' 米）</p>' +
+        '<small>路径：' + r.path.map(id => esc(nodeById(id).name)).join(" → ") + '　·　道路：' + (r.roads.length ? r.roads.map(x => esc(x)).join("、") : "—") + '</small>' +
+      '</div></div>';
+  });
+  html += '</div></div>';
+  return html;
+}
+
+/* ----- 推演主流程 ----- */
+function plan(){
+  const resolved = resolveStartFromInput();
+  if(resolved) state.start = resolved;
+  else if(!nodeById(state.start)){ toast("未识别该起点，请从列表中选择"); return; }
+
+  const mainRoutes = rankExits(state.start);
+  const starts = [{ node:nodeById(state.start), people:peopleOf(state.start), routes:mainRoutes }];
+
+  if(state.mode === "multi"){
+    state.multi.forEach(id => {
+      if(id === state.start) return;
+      const p = peopleOf(id);
+      starts.push({ node:nodeById(id), people:p, routes:rankExits(id, p) });
+    });
+  }
+
+  const alloc = allocate(starts);
+
+  /* 地图高亮：单点显示前两个方向；多起点显示各起点被分配到的路线 */
+  let paths;
+  if(state.mode === "multi" && starts.length > 1){
+    const seen = new Set(), list = [];
+    starts.forEach(s => {
+      const r = s.routes.find(o => o.node.id === s.assign && o.reachable) || s.routes.find(o => o.reachable);
+      if(!r) return;
+      const key = r.path.join(">");
+      if(seen.has(key)) return;
+      seen.add(key); list.push(r.path);
+    });
+    paths = list.slice(0, 4);
+  }else{
+    paths = mainRoutes.filter(r => r.reachable).slice(0, 2).map(r => r.path);
+  }
+
+  const result = { mode:state.mode, starts:starts, routes:mainRoutes, alloc:alloc, paths:paths, people:peopleOf(state.start) };
+  state.lastResult = result;
+  drawMap(paths);
+  renderResult(result);
+
+  const total = starts.reduce((s, x) => s + x.people, 0);
+  setStatus("推演完成 · " + starts.length + " 个起点 / " + total + " 人 · 预计 " + (alloc.makespan / 60).toFixed(1) + " 分钟完成疏散");
+}
+
+function planSingle(startId){
+  state.start = startId;
+  const n = nodeById(startId);
+  state.people = Math.max(1, Math.round(isFinite(n.cap) ? n.cap : 300));
+  $("#people").value = state.people;
+  plan();
+}
+
+/* ===== 交互绑定 ===== */
+function bindEvents(){
+  $("#mode-row").querySelectorAll("button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.getAttribute("data-mode");
+      $("#mode-row").querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
+      $("#multi-extra").style.display = state.mode === "multi" ? "block" : "none";
+    });
+  });
+
+  const combo = $("#start-combo"), input = $("#start-input");
+  function openList(){ filterStartList(input.value); combo.classList.add("open"); }
+  input.addEventListener("focus", openList);
+  input.addEventListener("click", openList);
+  input.addEventListener("input", () => { filterStartList(input.value); combo.classList.add("open"); });
+  input.addEventListener("keydown", e => {
+    const items = Array.prototype.slice.call($("#start-list").querySelectorAll(".combo-item"));
+    if(!items.length) return;
+    let cur = items.findIndex(it => it.classList.contains("active"));
+    if(e.key === "ArrowDown"){ e.preventDefault(); cur = (cur + 1) % items.length; }
+    else if(e.key === "ArrowUp"){ e.preventDefault(); cur = (cur - 1 + items.length) % items.length; }
+    else if(e.key === "Enter"){ e.preventDefault(); const it = items[cur < 0 ? 0 : cur]; if(it) chooseStart(it.getAttribute("data-id")); return; }
+    else return;
+    items.forEach((it,i) => it.classList.toggle("active", i === cur));
+  });
+  $("#start-clear").addEventListener("click", () => {
+    input.value = ""; state.start = startPool()[0].id; filterStartList(""); input.focus();
+  });
+  document.addEventListener("click", e => {
+    if(!combo.contains(e.target)) combo.classList.remove("open");
+  });
+
+  $("#use-congest").addEventListener("change", e => {
+    state.congest = e.target.checked;
+    $("#congest-ctl").style.opacity = state.congest ? 1 : .45;
+  });
+  $("#congest").addEventListener("input", e => {
+    state.congestK = Number(e.target.value);
+    $("#congest-val").textContent = state.congestK.toFixed(1);
+  });
+  $("#pref-emergency").addEventListener("change", e => {
+    state.preferEmergency = e.target.checked;
+    // 取消勾选时同步撤掉地图上的金色应急通道标注，并重算当前路线
+    drawMap(state.lastResult ? state.lastResult.paths : []);
+    if(state.lastResult){ plan(); }
+  });
+  $("#people").addEventListener("input", e => {
+    const v = Number(e.target.value);
+    state.people = (Number.isFinite(v) && v > 0) ? Math.min(5000, Math.round(v)) : 1;
+  });
+  // 拥堵滑块未启用时置灰，避免“看起来可用但不起作用”
+  $("#congest-ctl").style.opacity = .45;
+
+  $("#btn-plan").addEventListener("click", plan);
+  $("#btn-reset").addEventListener("click", reset);
+  $("#btn-export").addEventListener("click", exportResult);
+
+  // 图层开关
+  const lyMap = { "ly-road":"road", "ly-edge":"edge", "ly-label":"label", "ly-node":"node" };
+  Object.keys(lyMap).forEach(id => {
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.addEventListener("change", () => {
+      state.layers[lyMap[id]] = el.checked;
+      drawMap(state.lastResult ? state.lastResult.paths : []);
+    });
+  });
+
+  $("#zoom-in").addEventListener("click", () => setZoom(state.zoom * 1.2));
+  $("#zoom-out").addEventListener("click", () => setZoom(state.zoom / 1.2));
+  $("#zoom-fit").addEventListener("click", () => { state.zoom = 1; state.panX = 0; state.panY = 0; applyView(); });
+
+  const svg = $("#map-svg");
+  let drag = null, moved = false;
+  svg.addEventListener("mousedown", e => { drag = { x:e.clientX, y:e.clientY, px:state.panX, py:state.panY }; moved = false; svg.classList.add("dragging"); });
+  window.addEventListener("mousemove", e => {
+    if(!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if(Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+    state.panX = drag.px + dx;
+    state.panY = drag.py + dy;
+    applyView();
+  });
+  window.addEventListener("mouseup", () => { drag = null; svg.classList.remove("dragging"); });
+  svg.addEventListener("wheel", e => { e.preventDefault(); setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 0.9)); }, { passive:false });
+}
+
+/* ===== 导出本次推演结果（JSON） ===== */
+function exportResult(){
+  const r = state.lastResult;
+  if(!r){ toast("请先执行一次疏散推演"); return; }
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    campus: "韶关学院校本部（韶乐园）",
+    params: {
+      mode: r.mode,
+      starts: r.starts.map(s => s.node.name),
+      peoplePerStart: r.starts.map(s => s.people),
+      congest: state.congest,
+      congestK: state.congestK,
+      preferEmergency: state.preferEmergency
+    },
+    exits: r.routes.map(o => ({
+      name: o.node.name,
+      reachable: o.reachable,
+      walkSeconds: o.reachable ? Math.round(o.walk) : null,
+      lengthMeters: o.reachable ? Math.round(o.len) : null,
+      emergencyLengthMeters: o.reachable ? Math.round(o.emerLen) : null,
+      capacityPerMinute: isFinite(o.node.rate) ? o.node.rate : null,
+      score: o.reachable ? Number(o.score.toFixed(3)) : null,
+      queueMinutesIfAllHere: o.reachable && isFinite(o.node.rate) ? Number((o.queue / 60).toFixed(1)) : null,
+      path: o.reachable ? o.path.map(id => nodeById(id).name) : [],
+      roads: o.roads
+    })),
+    allocation: (r.alloc ? r.alloc.slots : []).map(v => ({
+      exit: v.node.name,
+      people: v.people,
+      capacityPerMinute: isFinite(v.node.rate) ? v.node.rate : null,
+      queueMinutes: v.people && isFinite(v.node.rate) ? Number((v.people / v.node.rate).toFixed(1)) : 0,
+      finishMinutes: v.people ? Number((v.finish / 60).toFixed(1)) : null
+    })),
+    makespanMinutes: r.alloc ? Number((r.alloc.makespan / 60).toFixed(1)) : null
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "evacuation-plan-" + Date.now() + ".json";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+  toast("已导出本次推演结果（JSON）");
+}
+
+function setZoom(z){
+  state.zoom = Math.min(3, Math.max(0.6, z));
+  applyView();
+}
+
+function reset(){
+  state.mode = "single"; state.start = GRAPH.nodes[0].id; state.multi = [];
+  state.congest = false; state.congestK = 1.0; state.lastResult = null;
+  state.showAllExits = false;
+  state.zoom = 1; state.panX = 0; state.panY = 0;
+  $("#use-congest").checked = false; $("#congest").value = 1.0; $("#congest-val").textContent = "1.0";
+  $("#congest-ctl").style.opacity = .45;
+  $("#pref-emergency").checked = true; state.preferEmergency = true;
+  const n0 = nodeById(state.start);
+  state.people = Math.max(1, Math.round(isFinite(n0.cap) ? n0.cap : 300));
+  $("#people").value = state.people;
+  $("#start-input").value = n0.name;
+  $("#mode-row").querySelectorAll("button").forEach(b => b.classList.toggle("active", b.getAttribute("data-mode")==="single"));
+  $("#multi-extra").style.display = "none";
+  renderStartSelect();
+  drawMap([]);
+  $("#result").innerHTML = '<div class="empty">选择起点后点击「开始疏散推演」，这里将展示推荐出口、路径、排队与分流方案。</div>';
+  setStatus("已重置");
+}
+
+function setStatus(t){ toast(t); }
+let toastTimer = null;
+function toast(t){
+  const el = $("#toast"); el.textContent = t; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+/* ===== 道路名提取 ===== */
+function roadNamesOf(path){
+  const names = [];
+  for(let i=0;i<path.length-1;i++){
+    const e = edgeOf(path[i], path[i+1]);
+    if(e && !names.includes(e.road)) names.push(e.road);
+  }
+  return names;
+}
+
+/* ===== 初始化 ===== */
+document.addEventListener("DOMContentLoaded", function(){
+  renderStats();
+  renderStartSelect();
+  renderTables();
+  bindEvents();
+  // 人数输入框与该起点容量对齐（默认起点为英东楼）
+  const n0 = nodeById(state.start);
+  state.people = Math.max(1, Math.round(isFinite(n0.cap) ? n0.cap : 300));
+  $("#people").value = state.people;
+  drawMap([]);
+  setStatus("系统就绪 · 真实校园路网 · 离线单文件");
+});
+</script>
+
+</body>
+</html>
